@@ -235,6 +235,7 @@
             <div>Quản lý lớp học <small>Hệ thống khảo sát &amp; đánh giá trực tuyến</small></div>
         </div>
         <div class="who">
+            <a href="/" class="btn sec sm" id="backHomeBtn"><i class="fa-solid fa-house"></i> Trang thi</a>
             <span class="pill hidden" id="userPill"></span>
             <button class="btn sec sm hidden" id="logoutBtn">
                 <i class="fa-solid fa-arrow-right-from-bracket"></i> Đăng xuất
@@ -311,7 +312,11 @@
    -> không cần chuyển trang khi đăng nhập / quản lý lớp / vào phòng thi
    ====================================================================== */
 const EMBEDDED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
-if (EMBEDDED) document.body.classList.add('embedded');
+if (EMBEDDED) {
+    document.body.classList.add('embedded');
+    const backHome = document.getElementById('backHomeBtn');
+    if (backHome) backHome.classList.add('hidden');
+}
 
 function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
@@ -696,7 +701,9 @@ async function renderClassScores(classId, mount) {
     mount.innerHTML = '<div class="card"><div class="empty">Đang tải bảng điểm...</div></div>';
     try {
         const data = await api(`/api/classes/${classId}/results`);
-        const best = r => r.best_score === null ? '—' : `${r.best_score}/40`;
+        const maxTotal = (data.attempts || []).reduce((m, a) => Math.max(m, a.total || 0), 0)
+            || ((data.exams || [])[0] && data.exams[0].question_count) || 40;
+        const best = r => r.best_score === null ? '—' : `${r.best_score}/${maxTotal}`;
         let html = `<div class="card"><div class="row" style="justify-content:space-between">
             <div><h3>🏆 Bảng điểm lớp</h3>
             <p class="sub">${esc(data.class.name)} · Xem với tư cách: <b>${esc(data.access_label || roleName(data.access))}</b>
@@ -748,8 +755,8 @@ async function viewExams() {
     let html = '';
 
     if (isTeacher) {
-        html += `<div class="card"><h3><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--p-acc)"></i> Tạo đề thi mới (AI sinh 40 câu từ tài liệu)</h3>
-            <p class="sub">Chọn một bộ đề có sẵn trong kho, hoặc tải tài liệu .pdf / .docx / .txt (tối đa 5MB) để AI sinh 40 câu trắc nghiệm.</p>
+        html += `<div class="card"><h3><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--p-acc)"></i> Tạo đề thi mới (AI tự động đọc &amp; sinh đề)</h3>
+            <p class="sub">Chọn một bộ đề có sẵn trong kho, hoặc tải tài liệu .pdf / .docx / .txt (tối đa 5MB) để AI tự động trích xuất đề gốc hoặc sinh câu hỏi trắc nghiệm.</p>
             <label class="fl" for="examQuiz">Dùng lại bộ đề trong kho</label>
             <select id="examQuiz"><option value="">-- Tự sinh mới từ tài liệu --</option></select>
             <label class="fl" for="examTitle">Tên đề</label>
@@ -760,7 +767,7 @@ async function viewExams() {
                 <div><label class="fl" for="examDuration">Thời lượng (phút)</label>
                      <input id="examDuration" type="number" value="60" min="1" max="300"></div>
                 <div><label class="fl" for="examFile">Tài liệu (bỏ qua nếu chọn bộ đề có sẵn)</label>
-                     <input id="examFile" type="file" accept=".pdf,.docx,.txt,.md"></div>
+                     <input id="examFile" type="file" accept=".pdf,.doc,.docx,.txt,.md"></div>
             </div>
             <label class="fl">Gán ngay cho lớp (tùy chọn)</label>
             <div class="row">${classes.length ? classes.map(c =>
@@ -797,7 +804,7 @@ async function viewExams() {
         if (quizSel) {
             fetch('/quizzes').then(r => r.ok ? r.json() : {quizzes: []}).then(d => {
                 quizSel.innerHTML = '<option value="">-- Tự sinh mới từ tài liệu --</option>' +
-                    (d.quizzes || []).map(q =>
+                    (d.quizzes || []).filter(q => q.question_count > 0).map(q =>
                         `<option value="${esc(q.id)}">${esc((q.subject ? '[' + q.subject + '] ' : '') + q.title)} (${q.question_count} câu)</option>`).join('');
             }).catch(() => {});
         }
@@ -922,10 +929,14 @@ async function viewResults() {
     if (!mine.attempts.length) html += '<tr><td colspan="4" class="empty">Bạn chưa nộp bài nào.</td></tr>';
     html += '</tbody></table></div></div>';
 
-    const privileged = classes.filter(c => c.my_role === 'class_monitor' || c.my_role === 'team_leader');
+    const privileged = classes.filter(c => {
+        const perms = c.permissions || [];
+        return perms.includes('view_class_results') || perms.includes('view_team_results')
+            || c.my_role === 'class_monitor' || c.my_role === 'vice_class_monitor' || c.my_role === 'team_leader';
+    });
     html += '<div class="grid cols-2">' + privileged.map(c =>
-        `<div class="card" style="margin:0"><h3>${esc(c.name)} <span class="role-badge role-${c.my_role}">${roleName(c.my_role)}</span></h3>
-         <p class="sub">Xem bảng điểm ${c.my_role === 'team_leader' ? 'của tổ bạn' : 'cả lớp'}</p>
+        `<div class="card" style="margin:0"><h3>${esc(c.name)} ${roleBadge(c.my_role, c.my_role_label)}</h3>
+         <p class="sub">Xem bảng điểm ${(c.permissions || []).includes('view_class_results') ? 'cả lớp' : 'của tổ bạn'}</p>
          <button class="btn sm" data-classscore="${c.id}">🏆 Mở bảng điểm</button></div>`).join('') + '</div>';
     if (!privileged.length && state.user.role === 'student') {
         html += '<div class="card"><div class="muted">Bạn chưa là lớp trưởng/tổ trưởng nên chưa có bảng điểm riêng - điểm cá nhân nằm ở trên.</div></div>';

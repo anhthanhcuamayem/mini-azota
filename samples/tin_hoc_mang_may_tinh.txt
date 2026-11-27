@@ -1,0 +1,7 @@
+Tổng quan về Mạng máy tính và Giao thức Internet
+
+Mạng máy tính là tập hợp các thiết bị tính toán được kết nối với nhau thông qua môi trường truyền dẫn có dây hoặc không dây nhằm chia sẻ tài nguyên và trao đổi dữ liệu. Dựa theo phạm vi địa lý, mạng máy tính thường được phân loại thành mạng cục bộ (LAN), mạng đô thị (MAN) và mạng diện rộng (WAN).
+
+Bộ giao thức TCP/IP là nền tảng vận hành của mạng Internet hiện đại, gồm bốn tầng: tầng ứng dụng, tầng giao vận, tầng mạng và tầng liên kết dữ liệu. Ở tầng giao vận, TCP đảm bảo truyền dữ liệu tin cậy theo đúng thứ tự thông qua cơ chế bắt tay ba bước, trong khi UDP ưu tiên tốc độ cao và độ trễ thấp cho các ứng dụng như truyền phát video trực tiếp hay gọi thoại.
+
+Ở tầng ứng dụng, giao thức HTTP và phiên bản bảo mật HTTPS được dùng để truyền tải trang web giữa trình duyệt và máy chủ. Hệ thống tên miền DNS đóng vai trò phân giải tên miền dễ nhớ như example.com thành địa chỉ IP tương ứng để bộ định tuyến có thể chuyển tiếp gói tin đến đúng đích.

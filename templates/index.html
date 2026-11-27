@@ -168,6 +168,11 @@
                     <i class="fa-regular fa-flag"></i>
                     <span>Gắn cờ (F)</span>
                 </button>
+                <!-- Mobile Live Timer Pill -->
+                <div class="mobile-timer-pill" id="mobileTimerPill" title="Thời gian còn lại">
+                    <i class="fa-solid fa-stopwatch"></i>
+                    <span id="mobileTimerDisplay">60:00</span>
+                </div>
                 <!-- Student Pill -->
                 <div class="student-info-pill" id="studentNameDisplay">
                     <div class="student-avatar" id="studentAvatarText">?</div>
@@ -248,7 +253,7 @@
 
                     <!-- Filter Chips -->
                     <div class="palette-filters">
-                        <button class="filter-chip active" data-filter="all">Tất cả (40)</button>
+                        <button class="filter-chip active" data-filter="all">Tất cả (<span id="countAll">40</span>)</button>
                         <button class="filter-chip" data-filter="answered">Đã làm (<span id="countAnswered">0</span>)</button>
                         <button class="filter-chip" data-filter="unanswered">Chưa làm (<span id="countUnanswered">40</span>)</button>
                         <button class="filter-chip" data-filter="flagged">Đã cờ 🚩 (<span id="countFlagged">0</span>)</button>
@@ -305,7 +310,7 @@
                 </button>
             </div>
             <div class="palette-filters" id="mobilePaletteFilters">
-                <button class="filter-chip active" data-filter="all">Tất cả</button>
+                <button class="filter-chip active" data-filter="all">Tất cả (<span id="mCountAll">40</span>)</button>
                 <button class="filter-chip" data-filter="answered">Đã làm (<span id="mCountAnswered">0</span>)</button>
                 <button class="filter-chip" data-filter="unanswered">Chưa làm (<span id="mCountUnanswered">40</span>)</button>
                 <button class="filter-chip" data-filter="flagged">Đã cờ 🚩 (<span id="mCountFlagged">0</span>)</button>
@@ -323,7 +328,7 @@
     <div class="leaderboard-card" id="leaderboardCard">
         <div class="leaderboard-header">
             <h3 class="leaderboard-title">
-                <i class="fa-solid fa-trophy" style="color: #f59e0b;"></i> Bảng Vinh Danh Olympia
+                <i class="fa-solid fa-trophy" style="color: #f59e0b;"></i> <span id="leaderboardTitleText">Bảng Vinh Danh</span>
             </h3>
             <button class="btn-refresh" id="refreshLeaderboardBtn">
                 <i class="fa-solid fa-rotate-right" id="refreshIcon"></i> Làm mới bảng
@@ -362,6 +367,7 @@
 <div id="resultModal" class="modal">
     <div class="modal-content">
         <div style="font-size: 3.8rem; margin-bottom: 8px;">🎉</div>
+
         <h2 style="font-size: 1.8rem; font-weight: 900;">HOÀN THÀNH BÀI THI!</h2>
         <p style="color: var(--text-muted); font-size: 0.95rem;">Hệ thống đã ghi nhận và chấm điểm tự động</p>
         
@@ -386,26 +392,22 @@
             </div>
         </div>
 
-        <!-- AI Skills Matrix Breakdown -->
+        <!-- Result Breakdown -->
         <div class="skills-matrix-box">
             <div class="skills-matrix-title">
-                <i class="fa-solid fa-brain" style="color: #8b5cf6;"></i> Phân Tích Ma Trận Kỹ Năng (AI Assessment)
+                <i class="fa-solid fa-chart-pie" style="color: #8b5cf6;"></i> Thống Kê Chi Tiết Bài Làm
             </div>
             <div class="skill-bar-row">
-                <div class="skill-bar-info"><span>📖 Đọc hiểu & Phân tích văn bản</span><span id="skillReading">85%</span></div>
-                <div class="skill-bar-track"><div class="skill-bar-fill" id="skillReadingBar" style="width: 85%;"></div></div>
+                <div class="skill-bar-info"><span>✅ Số câu trả lời đúng</span><span id="statCorrectCount">0/40 (0%)</span></div>
+                <div class="skill-bar-track"><div class="skill-bar-fill bar-correct" id="statCorrectBar" style="width: 0%;"></div></div>
             </div>
             <div class="skill-bar-row">
-                <div class="skill-bar-info"><span>🔤 Từ vựng & Cụm từ cố định</span><span id="skillVocab">75%</span></div>
-                <div class="skill-bar-track"><div class="skill-bar-fill" id="skillVocabBar" style="width: 75%;"></div></div>
-            </div>
-            <div class="skill-bar-row">
-                <div class="skill-bar-info"><span>📐 Ngữ pháp & Cấu trúc câu</span><span id="skillGrammar">90%</span></div>
-                <div class="skill-bar-track"><div class="skill-bar-fill" id="skillGrammarBar" style="width: 90%;"></div></div>
+                <div class="skill-bar-info"><span>❌ Số câu trả lời sai</span><span id="statWrongCount">0/40 (0%)</span></div>
+                <div class="skill-bar-track"><div class="skill-bar-fill bar-wrong" id="statWrongBar" style="width: 0%;"></div></div>
             </div>
             <div class="skill-bar-row" style="margin-bottom: 0;">
-                <div class="skill-bar-info"><span>🎯 Ngữ âm, Trọng âm & Giao tiếp</span><span id="skillPhonetics">80%</span></div>
-                <div class="skill-bar-track"><div class="skill-bar-fill" id="skillPhoneticsBar" style="width: 80%;"></div></div>
+                <div class="skill-bar-info"><span>⬜ Số câu bỏ trống</span><span id="statSkippedCount">0/40 (0%)</span></div>
+                <div class="skill-bar-track"><div class="skill-bar-fill bar-skipped" id="statSkippedBar" style="width: 0%;"></div></div>
             </div>
         </div>
 
@@ -413,9 +415,6 @@
         <div class="btn-group">
             <button class="btn-modal primary" id="reviewExamBtn">
                 <i class="fa-solid fa-magnifying-glass"></i> Xem lại bài làm & Giải thích chi tiết
-            </button>
-            <button class="btn-modal secondary" id="openCertificateBtn" style="border-color: #b45309; color: #b45309;">
-                <i class="fa-solid fa-certificate"></i> Nhận Chứng Chỉ Vinh Danh (Certificate)
             </button>
             <div class="btn-group row" style="margin-top: 0;">
                 <button class="btn-modal secondary" id="viewHistoryFromResultBtn">
@@ -429,39 +428,7 @@
     </div>
 </div>
 
-<!-- 2. Royal Certificate Modal (Print Ready) -->
-<div id="certificateModal" class="modal">
-    <div class="cert-modal-content">
-        <div class="cert-header">HỆ THỐNG KHẢO SÁT NĂNG LỰC OLYMPIA 2026</div>
-        <h1 class="cert-title">CHỨNG NHẬN KẾT QUẢ</h1>
-        <p style="font-size: 1.1rem; color: #78350f; margin-bottom: 10px;">Chứng nhận thí sinh</p>
-        <div class="cert-recipient" id="certCandidateName">Nguyễn Văn A</div>
-        <p class="cert-desc">
-            Đã hoàn thành xuất sắc bài thi khảo sát trắc nghiệm <strong id="certExamTitle">Bài thi trắc nghiệm</strong> với kết quả được ghi nhận trên hệ thống đánh giá năng lực trực tuyến.
-        </p>
-        <div class="cert-score-box" id="certScoreBox">ĐIỂM SỐ: 40/40 (10.0 ĐIỂM)</div>
-        <div class="cert-footer-row">
-            <div>
-                <strong>Ngày hoàn thành:</strong> <span id="certDate">06/10/2026</span><br>
-                <strong>Mã xác thực:</strong> <span id="certSessionId">AZ-2026-X99</span>
-            </div>
-            <div style="text-align: right;">
-                <i class="fa-solid fa-certificate" style="font-size: 2.2rem; color: #b45309;"></i><br>
-                <strong>BAN KHẢO THÍ OLYMPIA</strong>
-            </div>
-        </div>
-        <div class="no-print" style="margin-top: 30px; display: flex; gap: 12px; justify-content: center;">
-            <button class="btn-modal primary" onclick="window.print();" style="width: auto; padding: 12px 28px;">
-                <i class="fa-solid fa-print"></i> In Chứng Chỉ / Lưu PDF
-            </button>
-            <button class="btn-modal secondary" id="closeCertBtn" style="width: auto; padding: 12px 28px;">
-                Đóng
-            </button>
-        </div>
-    </div>
-</div>
-
-<!-- 3. History Modal -->
+<!-- 2. History Modal -->
 <div id="historyModal" class="modal">
     <div class="modal-content" style="max-width: 680px;">
         <h2 style="display: flex; align-items: center; justify-content: center; gap: 8px;">
@@ -715,7 +682,6 @@
     // Modals
     const resumeModal = document.getElementById('resumeModal');
     const resultModal = document.getElementById('resultModal');
-    const certificateModal = document.getElementById('certificateModal');
     const historyModal = document.getElementById('historyModal');
     const confirmSubmitModal = document.getElementById('confirmSubmitModal');
     const lightboxModal = document.getElementById('lightboxModal');
@@ -871,6 +837,11 @@
         }[m]));
     }
 
+    // Cho phép hiển thị duy nhất thẻ <u>...</u> (gạch chân chữ trong câu phát âm) sau khi đã escape HTML
+    function formatRichText(str) {
+        return escapeHtml(str).replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/gi, '<u>$1</u>');
+    }
+
     function formatTime(sec) {
         const m = Math.floor(sec / 60);
         const s = sec % 60;
@@ -900,21 +871,29 @@
 
     // --- Timer Management ---
     function updateTimerDisplay() {
-        timerDisplay.innerText = formatTime(timeLeftSeconds);
-        timerDisplay.setAttribute('aria-label', `Còn ${formatTime(timeLeftSeconds)}`);
+        const formatted = formatTime(timeLeftSeconds);
+        timerDisplay.innerText = formatted;
+        timerDisplay.setAttribute('aria-label', `Còn ${formatted}`);
+        const mobileTimerEl = document.getElementById('mobileTimerDisplay');
+        const mobileTimerPill = document.getElementById('mobileTimerPill');
+        if (mobileTimerEl) mobileTimerEl.innerText = formatted;
         const totalSec = examDurationMin * 60;
         const pct = Math.max(0, Math.min(100, (timeLeftSeconds / totalSec) * 100));
         timerProgressFill.style.width = `${pct}%`;
 
         // Urgency styling
         timerCard.classList.remove('warning', 'urgent');
+        if (mobileTimerPill) mobileTimerPill.classList.remove('warning', 'urgent');
         if (timeLeftSeconds <= 60) {
             timerCard.classList.add('urgent');
+            if (mobileTimerPill) mobileTimerPill.classList.add('urgent');
             playSound('heartbeat');
         } else if (timeLeftSeconds <= 300) {
             timerCard.classList.add('urgent');
+            if (mobileTimerPill) mobileTimerPill.classList.add('urgent');
         } else if (timeLeftSeconds <= 600) {
             timerCard.classList.add('warning');
+            if (mobileTimerPill) mobileTimerPill.classList.add('warning');
         }
 
         if (timeLeftSeconds <= 0 && timerInterval) {
@@ -1013,6 +992,7 @@
         const unanswered = total - answered;
         const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
 
+        document.getElementById('countAll').innerText = total;
         document.getElementById('countAnswered').innerText = answered;
         document.getElementById('countUnanswered').innerText = unanswered;
         document.getElementById('countFlagged').innerText = flagged;
@@ -1025,6 +1005,8 @@
         if (mobCountText) mobCountText.innerText = `${answered}/${total} câu`;
         const mobSheetCount = document.getElementById('mobilePaletteSheetCount');
         if (mobSheetCount) mobSheetCount.innerText = `${answered}/${total}`;
+        const mCountAll = document.getElementById('mCountAll');
+        if (mCountAll) mCountAll.innerText = total;
         const mCountAns = document.getElementById('mCountAnswered');
         if (mCountAns) mCountAns.innerText = answered;
         const mCountUnans = document.getElementById('mCountUnanswered');
@@ -1143,12 +1125,15 @@
             splitImageBox.innerHTML = `
                 <div class="image-toolbar">
                     <span><i class="fa-regular fa-file-lines"></i> Đoạn văn Đọc Hiểu</span>
-                    <button class="btn-zoom-image" onclick="openLightbox('${escapeHtml(q.imageUrl)}')">
+                    <button type="button" class="btn-zoom-image" data-lightbox="${escapeHtml(q.imageUrl)}">
                         <i class="fa-solid fa-expand"></i> Phóng to
                     </button>
                 </div>
-                <img src="${escapeHtml(q.imageUrl)}" alt="Đoạn văn" class="question-image" onclick="openLightbox('${escapeHtml(q.imageUrl)}')">
+                <img src="${escapeHtml(q.imageUrl)}" alt="Đoạn văn" class="question-image" data-lightbox="${escapeHtml(q.imageUrl)}">
             `;
+            splitImageBox.querySelectorAll('[data-lightbox]').forEach(el => {
+                el.addEventListener('click', () => openLightbox(el.getAttribute('data-lightbox')));
+            });
         } else {
             examLayout.classList.remove('split-view-active');
             splitLeftPane.style.display = 'none';
@@ -1162,32 +1147,35 @@
             <div class="question-image-box">
                 <div class="image-toolbar">
                     <span><i class="fa-regular fa-file-lines"></i> Đoạn văn / Hình minh họa</span>
-                    <button class="btn-zoom-image" onclick="openLightbox('${escapeHtml(q.imageUrl)}')">
+                    <button type="button" class="btn-zoom-image" data-lightbox="${escapeHtml(q.imageUrl)}">
                         <i class="fa-solid fa-magnifying-glass-plus"></i> Phóng to ảnh
                     </button>
                 </div>
-                <img src="${escapeHtml(q.imageUrl)}" alt="Minh họa" class="question-image" onclick="openLightbox('${escapeHtml(q.imageUrl)}')" onerror="this.parentElement.style.display='none'">
+                <img src="${escapeHtml(q.imageUrl)}" alt="Minh họa" class="question-image" data-lightbox="${escapeHtml(q.imageUrl)}" onerror="this.parentElement.style.display='none'">
             </div>`;
         }
 
         // Question Text
-        html += `<div class="q-text" id="questionTextEl">${escapeHtml(q.text)}</div>`;
+        html += `<div class="q-text" id="questionTextEl">${formatRichText(q.text)}</div>`;
 
         // Review mode feedback banner
         if (isReviewMode && submissionDetails) {
             const detail = submissionDetails[currentIndex];
             if (detail) {
+                const expHtml = detail.explanation
+                    ? `<div style="margin-top:6px; font-weight:600; font-size:0.9rem; color:var(--text-main);"><i class="fa-regular fa-lightbulb" style="color:#f59e0b;"></i> Giải thích: ${formatRichText(detail.explanation)}</div>`
+                    : '';
                 if (detail.isCorrect) {
                     html += `
-                    <div style="background:var(--success-50); border:1.5px solid var(--success); border-radius:var(--radius-md); padding:12px 18px; margin-bottom:18px; color:var(--success); font-weight:800; display:flex; align-items:center; gap:10px;">
-                        <i class="fa-solid fa-circle-check" style="font-size:1.3rem;"></i>
-                        <div>Chính xác! Bạn đã chọn đúng phương án.</div>
+                    <div style="background:var(--success-50); border:1.5px solid var(--success); border-radius:var(--radius-md); padding:12px 18px; margin-bottom:18px; color:var(--success); font-weight:800; display:flex; align-items:flex-start; gap:10px;">
+                        <i class="fa-solid fa-circle-check" style="font-size:1.3rem; margin-top:2px;"></i>
+                        <div><div>Chính xác! Bạn đã chọn đúng phương án.</div>${expHtml}</div>
                     </div>`;
                 } else {
                     html += `
-                    <div style="background:var(--danger-50); border:1.5px solid var(--danger); border-radius:var(--radius-md); padding:12px 18px; margin-bottom:18px; color:var(--danger); font-weight:800; display:flex; align-items:center; gap:10px;">
-                        <i class="fa-solid fa-circle-xmark" style="font-size:1.3rem;"></i>
-                        <div>Chưa chính xác! Đáp án đúng: <span style="background:var(--bg-card); padding:2px 8px; border-radius:6px; border:1px solid var(--danger); font-family:monospace;">${escapeHtml(detail.correctAnswer)}</span></div>
+                    <div style="background:var(--danger-50); border:1.5px solid var(--danger); border-radius:var(--radius-md); padding:12px 18px; margin-bottom:18px; color:var(--danger); font-weight:800; display:flex; align-items:flex-start; gap:10px;">
+                        <i class="fa-solid fa-circle-xmark" style="font-size:1.3rem; margin-top:2px;"></i>
+                        <div><div>Chưa chính xác! Đáp án đúng: <span style="background:var(--bg-card); padding:2px 8px; border-radius:6px; border:1px solid var(--danger); font-family:monospace;">${formatRichText(detail.correctAnswer)}</span></div>${expHtml}</div>
                     </div>`;
                 }
             }
@@ -1220,8 +1208,8 @@
                  role="radio" tabindex="0" aria-checked="${isChecked ? 'true' : 'false'}"
                  aria-label="${label}: ${escapeHtml(opt)}">
                 <div class="option-letter-badge">${label}</div>
-                <div class="option-text">${escapeHtml(opt)}</div>
-                ${!isReviewMode ? `<button class="btn-strike-option" title="Gạch bỏ loại trừ" onclick="event.stopPropagation(); toggleEliminateOption('${escapeHtml(opt)}');"><i class="fa-solid fa-ban"></i></button>` : ''}
+                <div class="option-text">${formatRichText(opt)}</div>
+                ${!isReviewMode ? `<button type="button" class="btn-strike-option" title="Gạch bỏ loại trừ" data-opt="${escapeHtml(opt)}"><i class="fa-solid fa-ban"></i></button>` : ''}
                 <div class="option-check-icon"><i class="fa-solid fa-check"></i></div>
                 <input type="radio" name="questionOption" value="${escapeHtml(opt)}" ${isChecked ? 'checked' : ''} class="option-radio">
             </div>`;
@@ -1230,8 +1218,18 @@
 
         dynamicQuestionDiv.innerHTML = html;
 
+        dynamicQuestionDiv.querySelectorAll('[data-lightbox]').forEach(el => {
+            el.addEventListener('click', () => openLightbox(el.getAttribute('data-lightbox')));
+        });
+
         // Option click handlers
         if (!isReviewMode) {
+            dynamicQuestionDiv.querySelectorAll('.btn-strike-option').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleEliminateOption(btn.getAttribute('data-opt'));
+                });
+            });
             const optionCards = dynamicQuestionDiv.querySelectorAll('.option-item');
             optionCards.forEach(card => {
                 card.addEventListener('click', () => {
@@ -1250,9 +1248,16 @@
         // Prev / Next button state
         prevBtn.disabled = (currentIndex === 0);
         prevBtn.style.opacity = (currentIndex === 0) ? '0.5' : '1';
-        nextBtn.innerHTML = (currentIndex === currentQuestions.length - 1) ? 
-            'Câu cuối <i class="fa-solid fa-flag-checkered"></i>' : 
-            'Câu tiếp <i class="fa-solid fa-arrow-right"></i>';
+        const isLast = currentIndex === currentQuestions.length - 1;
+        if (isReviewMode) {
+            nextBtn.innerHTML = isLast
+                ? '<i class="fa-solid fa-house"></i> Về trang chủ'
+                : 'Câu tiếp <i class="fa-solid fa-arrow-right"></i>';
+        } else {
+            nextBtn.innerHTML = isLast
+                ? 'Câu cuối <i class="fa-solid fa-flag-checkered"></i>'
+                : 'Câu tiếp <i class="fa-solid fa-arrow-right"></i>';
+        }
 
         const mobPrevBtnEl = document.getElementById('mobilePrevBtn');
         if (mobPrevBtnEl) {
@@ -1261,7 +1266,10 @@
         }
         const mobNextBtnEl = document.getElementById('mobileNextBtn');
         if (mobNextBtnEl) {
-            if (currentIndex === currentQuestions.length - 1) {
+            if (isReviewMode && isLast) {
+                mobNextBtnEl.innerHTML = '<span>Trang chủ</span> <i class="fa-solid fa-house"></i>';
+                mobNextBtnEl.classList.remove('finish-btn');
+            } else if (isLast) {
                 mobNextBtnEl.innerHTML = '<span>Nộp bài</span> <i class="fa-solid fa-paper-plane"></i>';
                 mobNextBtnEl.classList.add('finish-btn');
             } else {
@@ -1529,7 +1537,7 @@
         } else {
             statsHtml += `
                 <div style="color:var(--primary); font-weight:800; margin-top:8px;">
-                    <i class="fa-solid fa-star"></i> Xuất sắc! Bạn đã trả lời trọn vẹn 40/40 câu hỏi.
+                    <i class="fa-solid fa-star"></i> Xuất sắc! Bạn đã trả lời trọn vẹn ${total}/${total} câu hỏi.
                 </div>
             `;
         }
@@ -1629,7 +1637,7 @@
         }());
     }
 
-    // --- Result & Certificate Modal ---
+    // --- Result Modal ---
     function showResultModal(data) {
         const scoreStr = data.score || "0/40";
         const parts = scoreStr.split('/');
@@ -1647,35 +1655,27 @@
         const avgSpeed = total > 0 && durSec > 0 ? Math.round(durSec / total) : 0;
         document.getElementById('resAvgSpeed').innerText = `${avgSpeed}s`;
 
-        // Calculate skill percentages
-        const rPct = Math.min(100, Math.max(30, accuracy + Math.floor(Math.random() * 8 - 4)));
-        const vPct = Math.min(100, Math.max(30, accuracy + Math.floor(Math.random() * 10 - 5)));
-        const gPct = Math.min(100, Math.max(30, accuracy + Math.floor(Math.random() * 6 - 3)));
-        const pPct = Math.min(100, Math.max(30, accuracy + Math.floor(Math.random() * 8 - 4)));
-
-        document.getElementById('skillReading').innerText = `${rPct}%`;
-        document.getElementById('skillReadingBar').style.width = `${rPct}%`;
-        document.getElementById('skillVocab').innerText = `${vPct}%`;
-        document.getElementById('skillVocabBar').style.width = `${vPct}%`;
-        document.getElementById('skillGrammar').innerText = `${gPct}%`;
-        document.getElementById('skillGrammarBar').style.width = `${gPct}%`;
-        document.getElementById('skillPhonetics').innerText = `${pPct}%`;
-        document.getElementById('skillPhoneticsBar').style.width = `${pPct}%`;
+        // Real result breakdown from submission details
+        const details = data.details || [];
+        let correctCount = num;
+        let skippedCount = 0;
+        let wrongCount = Math.max(0, total - num);
+        if (details.length) {
+            correctCount = details.filter(d => d.isCorrect).length;
+            skippedCount = details.filter(d => !d.userAnswer).length;
+            wrongCount = Math.max(0, details.length - correctCount - skippedCount);
+        }
+        const pctOf = n => total > 0 ? Math.round((n / total) * 100) : 0;
+        const cPct = pctOf(correctCount), wPct = pctOf(wrongCount), sPct = pctOf(skippedCount);
+        document.getElementById('statCorrectCount').innerText = `${correctCount}/${total} (${cPct}%)`;
+        document.getElementById('statCorrectBar').style.width = `${cPct}%`;
+        document.getElementById('statWrongCount').innerText = `${wrongCount}/${total} (${wPct}%)`;
+        document.getElementById('statWrongBar').style.width = `${wPct}%`;
+        document.getElementById('statSkippedCount').innerText = `${skippedCount}/${total} (${sPct}%)`;
+        document.getElementById('statSkippedBar').style.width = `${sPct}%`;
 
         lastSubmittedName = data.name || currentUser;
         resultModal.style.display = 'flex';
-    }
-
-    function openCertificate() {
-        if (!lastSubmissionData) return;
-        document.getElementById('certCandidateName').innerText = lastSubmittedName;
-        const certTitleEl = document.getElementById('certExamTitle');
-        if (certTitleEl) certTitleEl.innerText = currentExamTitle || "Bài thi trắc nghiệm";
-        document.getElementById('certScoreBox').innerText = `KẾT QUẢ: ${lastSubmissionData.score} (${((lastSubmissionData.score_num / 40) * 10).toFixed(1)} ĐIỂM)`;
-        document.getElementById('certDate').innerText = new Date().toLocaleDateString('vi-VN');
-        document.getElementById('certSessionId').innerText = `OLYMPIA-${Math.random().toString(36).substr(2, 8).toUpperCase()}`;
-        resultModal.style.display = 'none';
-        certificateModal.style.display = 'flex';
     }
 
     // --- Review Mode ---
@@ -1692,6 +1692,10 @@
             titleEl.innerHTML = `<i class="fa-solid fa-magnifying-glass"></i> Xem lại: ${escapeHtml(currentExamTitle || 'Bài thi trắc nghiệm')}`;
         }
         timerDisplay.innerText = "HOÀN TẤT";
+        const mobileTimerEl = document.getElementById('mobileTimerDisplay');
+        const mobileTimerPill = document.getElementById('mobileTimerPill');
+        if (mobileTimerEl) mobileTimerEl.innerText = "HOÀN TẤT";
+        if (mobileTimerPill) mobileTimerPill.classList.remove('warning', 'urgent');
         timerCard.classList.remove('warning', 'urgent');
 
         document.querySelector('.submit-bottom').innerHTML = `
@@ -1699,6 +1703,11 @@
                 <i class="fa-solid fa-house"></i> VỀ TRANG CHỦ
             </button>
         `;
+        const mobSubmitBtnEl = document.getElementById('mobileSubmitExamBtn');
+        if (mobSubmitBtnEl) {
+            mobSubmitBtnEl.innerHTML = '<i class="fa-solid fa-house"></i> VỀ TRANG CHỦ';
+            mobSubmitBtnEl.style.background = 'var(--grad-primary)';
+        }
 
         renderCurrentQuestion();
         renderPalette();
@@ -1708,23 +1717,40 @@
     // --- Leaderboard Podium Rendering ---
     async function loadLeaderboard() {
         const refreshIcon = document.getElementById('refreshIcon');
+        const tbody = document.getElementById('leaderboardBody');
+        const podium = document.getElementById('podiumContainer');
+        const titleEl = document.getElementById('leaderboardTitleText');
+        const sel = document.getElementById('quizSelect');
+        const quizId = (!EXAM_ID && sel) ? sel.value : '';
+
+        if (!quizId) {
+            if (titleEl) titleEl.textContent = 'Bảng Vinh Danh';
+            podium.innerHTML = '<div style="color:var(--text-muted); font-size:0.95rem; padding:24px;">Hãy chọn một bộ đề ở trên để xem bảng xếp hạng tương ứng</div>';
+            tbody.innerHTML = '<tr><td colspan="4" class="loading">Chưa chọn bộ đề</td></tr>';
+            return;
+        }
+
+        const optLabel = sel && sel.selectedIndex >= 0
+            ? sel.options[sel.selectedIndex].text.replace(/\s*\((?:\d+\s*câu|Đề ngẫu nhiên)\)$/, '')
+            : '';
+        if (titleEl) titleEl.textContent = optLabel ? `Bảng Vinh Danh · ${optLabel}` : 'Bảng Vinh Danh';
+
         refreshIcon.classList.add('fa-spin');
 
         try {
-            const res = await fetch('/leaderboard');
+            const res = await fetch('/leaderboard?quiz_id=' + encodeURIComponent(quizId));
             const data = await res.json();
-            const tbody = document.getElementById('leaderboardBody');
-            const podium = document.getElementById('podiumContainer');
             const list = data.leaderboard || [];
             const totalQs = data.total_questions || 40;
 
             if (list.length === 0) {
-                podium.innerHTML = '<div style="color:var(--text-muted); font-size:0.95rem; padding:24px;">Chưa có dữ liệu thí sinh hoàn thành bài thi</div>';
-                tbody.innerHTML = '<tr><td colspan="4" class="loading">Chưa có kết quả</td></tr>';
+                podium.innerHTML = '<div style="color:var(--text-muted); font-size:0.95rem; padding:24px;">Chưa có thí sinh nào hoàn thành bộ đề này</div>';
+                tbody.innerHTML = '<tr><td colspan="4" class="loading">Chưa có kết quả cho bộ đề này</td></tr>';
                 return;
             }
 
             let podiumHtml = '';
+            const scoreLabel = (u) => `${u.score}/${u.total || totalQs}`;
             
             // 2nd Place
             if (list.length > 1) {
@@ -1735,7 +1761,7 @@
                         <div class="podium-avatar">${getInitials(u2.name)}</div>
                     </div>
                     <div class="podium-name" title="${escapeHtml(u2.name)}">${escapeHtml(u2.name)}</div>
-                    <div class="podium-score">${u2.score}/${totalQs} (${u2.duration_formatted})</div>
+                    <div class="podium-score">${scoreLabel(u2)} (${u2.duration_formatted})</div>
                     <div class="podium-pedestal">2</div>
                 </div>`;
             }
@@ -1750,7 +1776,7 @@
                         <div class="podium-avatar">${getInitials(u1.name)}</div>
                     </div>
                     <div class="podium-name" title="${escapeHtml(u1.name)}">${escapeHtml(u1.name)}</div>
-                    <div class="podium-score">${u1.score}/${totalQs} (${u1.duration_formatted})</div>
+                    <div class="podium-score">${scoreLabel(u1)} (${u1.duration_formatted})</div>
                     <div class="podium-pedestal">1</div>
                 </div>`;
             }
@@ -1764,7 +1790,7 @@
                         <div class="podium-avatar">${getInitials(u3.name)}</div>
                     </div>
                     <div class="podium-name" title="${escapeHtml(u3.name)}">${escapeHtml(u3.name)}</div>
-                    <div class="podium-score">${u3.score}/${totalQs} (${u3.duration_formatted})</div>
+                    <div class="podium-score">${scoreLabel(u3)} (${u3.duration_formatted})</div>
                     <div class="podium-pedestal">3</div>
                 </div>`;
             }
@@ -1775,7 +1801,7 @@
                 <tr>
                     <td><span class="rank-badge rank-${idx + 1}">${idx + 1}</span></td>
                     <td><strong>${escapeHtml(item.name)}</strong></td>
-                    <td><span style="color:var(--primary); font-weight:900; font-size:1.05rem;">${item.score}/${totalQs}</span></td>
+                    <td><span style="color:var(--primary); font-weight:900; font-size:1.05rem;">${scoreLabel(item)}</span></td>
                     <td><i class="fa-regular fa-clock" style="color:var(--text-muted);"></i> ${escapeHtml(item.duration_formatted)}</td>
                 </tr>
             `).join('');
@@ -1807,9 +1833,10 @@
             <table class="history-table">
                 <thead>
                     <tr>
-                        <th style="width:60px;">Lần</th>
+                        <th style="width:54px;">Lần</th>
+                        <th>Bộ đề</th>
                         <th>Điểm số</th>
-                        <th>Thời gian làm</th>
+                        <th>Thời gian</th>
                         <th>Thời điểm nộp</th>
                     </tr>
                 </thead>
@@ -1821,6 +1848,7 @@
                 html += `
                 <tr>
                     <td><strong>#${history.length - idx}</strong></td>
+                    <td>${escapeHtml(item.exam_title || 'Bài thi tự do')}</td>
                     <td>
                         <span style="font-weight:900; color:var(--primary); font-size:1.05rem;">${item.score}/${total}</span>
                         <span style="font-size:0.78rem; background:var(--primary-50); color:var(--primary); padding:2px 8px; border-radius:4px; margin-left:6px; font-weight:800;">${grade}đ</span>
@@ -1885,10 +1913,11 @@
 
         if (e.key === 'Escape') {
             if (portalIsOpen()) { closePortalDrawer(); return; }
+            closeMobilePalette();
             closeLightbox();
             shortcutsModal.style.display = 'none';
             confirmSubmitModal.style.display = 'none';
-            certificateModal.style.display = 'none';
+            historyModal.style.display = 'none';
             return;
         }
 
@@ -1935,7 +1964,8 @@
                 return;
             }
             sel.innerHTML = '<option value="">-- Chọn bộ đề --</option>' + quizzes.map((q) => {
-                const label = (q.subject ? '[' + q.subject + '] ' : '') + q.title + ' (' + q.question_count + ' câu)';
+                const countTag = q.mode === 'random' ? 'Đề ngẫu nhiên' : (q.question_count + ' câu');
+                const label = (q.subject ? '[' + q.subject + '] ' : '') + q.title + ' (' + countTag + ')';
                 return '<option value="' + escapeHtml(q.id) + '">' + escapeHtml(label) + '</option>';
             }).join('');
             sel.addEventListener('change', () => {
@@ -1943,14 +1973,17 @@
                 const heroTitle = document.getElementById('homeHeroTitle');
                 const heroSub = document.getElementById('homeHeroSubtitle');
                 if (selected) {
+                    const isRandom = selected.mode === 'random';
+                    const countDesc = isRandom ? 'Đề ngẫu nhiên (AI sinh mới mỗi lượt)' : `${selected.question_count} câu hỏi trắc nghiệm`;
                     if (heroTitle) heroTitle.innerText = selected.title;
-                    if (heroSub) heroSub.innerText = (selected.subject ? `Môn: ${selected.subject} · ` : '') + `${selected.question_count} câu hỏi trắc nghiệm`;
-                    document.getElementById('quizSelectHint').innerHTML = `<i class="fa-solid fa-circle-check" style="color:var(--success);"></i> <b>${escapeHtml(selected.title)}</b> · ${escapeHtml(String(selected.question_count))} câu hỏi · Sẵn sàng làm bài`;
+                    if (heroSub) heroSub.innerText = (selected.subject ? `Môn: ${selected.subject} · ` : '') + countDesc;
+                    document.getElementById('quizSelectHint').innerHTML = `<i class="fa-solid fa-circle-check" style="color:var(--success);"></i> <b>${escapeHtml(selected.title)}</b> · ${escapeHtml(isRandom ? 'Đề ngẫu nhiên' : (selected.question_count + ' câu hỏi'))} · Sẵn sàng làm bài`;
                 } else {
                     if (heroTitle) heroTitle.innerText = 'Phòng Thi Trắc Nghiệm Trực Tuyến';
                     if (heroSub) heroSub.innerText = 'Chọn bộ đề thi để bắt đầu làm bài và đánh giá năng lực';
                     document.getElementById('quizSelectHint').innerHTML = '<i class="fa-solid fa-circle-info"></i> Chọn bộ đề để xem đúng số câu và thời lượng trước khi bắt đầu.';
                 }
+                loadLeaderboard();
                 document.getElementById('loginError').innerText = '';
             });
         } catch (e) {
@@ -2281,6 +2314,8 @@
         nextBtn.onclick = () => {
             if (currentIndex < currentQuestions.length - 1) {
                 goToQuestion(currentIndex + 1);
+            } else if (isReviewMode) {
+                goHome();
             } else {
                 openConfirmSubmitModal();
             }
@@ -2300,6 +2335,8 @@
         if (mobNextBtn) mobNextBtn.onclick = () => {
             if (currentIndex < currentQuestions.length - 1) {
                 goToQuestion(currentIndex + 1);
+            } else if (isReviewMode) {
+                goHome();
             } else {
                 openConfirmSubmitModal();
             }
@@ -2313,23 +2350,29 @@
         const mobSubmitBtn = document.getElementById('mobileSubmitExamBtn');
         if (mobSubmitBtn) mobSubmitBtn.onclick = () => {
             closeMobilePalette();
-            openConfirmSubmitModal();
+            if (isReviewMode) goHome();
+            else openConfirmSubmitModal();
         };
 
-        // Palette Filter chips
+        // Palette Filter chips (đồng bộ cả desktop lẫn mobile)
         document.querySelectorAll('.filter-chip').forEach(chip => {
             chip.setAttribute('aria-pressed', chip.classList.contains('active') ? 'true' : 'false');
             chip.addEventListener('click', () => {
-                document.querySelectorAll('.filter-chip').forEach(c => {
-                    c.classList.remove('active');
-                    c.setAttribute('aria-pressed', 'false');
-                });
-                chip.classList.add('active');
-                chip.setAttribute('aria-pressed', 'true');
                 currentFilter = chip.getAttribute('data-filter');
+                document.querySelectorAll('.filter-chip').forEach(c => {
+                    const match = c.getAttribute('data-filter') === currentFilter;
+                    c.classList.toggle('active', match);
+                    c.setAttribute('aria-pressed', match ? 'true' : 'false');
+                });
                 renderPalette();
             });
         });
+
+        // Click nền ngoài để đóng các modal thông tin
+        [shortcutsModal, historyModal, confirmSubmitModal].forEach(m => {
+            if (m) m.addEventListener('click', (e) => { if (e.target === m) m.style.display = 'none'; });
+        });
+        if (lightboxModal) lightboxModal.addEventListener('click', (e) => { if (e.target === lightboxModal) closeLightbox(); });
 
         // Lightbox buttons
         document.getElementById('lightboxClose').onclick = closeLightbox;
@@ -2346,10 +2389,8 @@
             lightboxImage.style.transform = `scale(${lightboxScale})`;
         };
 
-        // Result and Certificate Modal triggers
+        // Result Modal triggers
         document.getElementById('reviewExamBtn').onclick = startReviewMode;
-        document.getElementById('openCertificateBtn').onclick = openCertificate;
-        document.getElementById('closeCertBtn').onclick = () => { certificateModal.style.display = 'none'; resultModal.style.display = 'flex'; };
         document.getElementById('viewHistoryFromResultBtn').onclick = () => {
             resultModal.style.display = 'none';
             loadUserHistory(lastSubmittedName);

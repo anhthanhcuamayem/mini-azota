@@ -1656,6 +1656,9 @@ input[type="text"]:focus {
     background: var(--grad-flame);
     transition: width 1s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+.skill-bar-fill.bar-correct { background: var(--grad-success); }
+.skill-bar-fill.bar-wrong { background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%); }
+.skill-bar-fill.bar-skipped { background: linear-gradient(135deg, #64748b 0%, #94a3b8 100%); }
 
 .btn-group {
     display: flex;
@@ -1704,77 +1707,30 @@ input[type="text"]:focus {
     background: var(--border-color);
 }
 
-/* ==========================================================================
-   CERTIFICATE OF EXCELLENCE (ROYAL PRINT READY)
-   ========================================================================== */
-.cert-modal-content {
-    max-width: 820px;
-    background: #fffdfa;
-    border: 12px double #b45309;
-    color: #1e293b;
-    padding: 48px;
-    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.4);
-    position: relative;
-    font-family: var(--font-cert);
-}
-
-.cert-header {
-    text-transform: uppercase;
-    letter-spacing: 0.15em;
-    font-size: 1.1rem;
-    color: #92400e;
-    margin-bottom: 8px;
-    font-family: var(--font-main);
-    font-weight: 800;
-}
-
-.cert-title {
-    font-size: 2.8rem;
-    color: #78350f;
-    margin-bottom: 12px;
-}
-
-.cert-recipient {
-    font-size: 2.2rem;
-    font-weight: 700;
-    color: #1e3a8a;
-    border-bottom: 2px solid #b45309;
-    display: inline-block;
-    padding: 0 30px 4px;
-    margin: 16px 0;
-}
-
-.cert-desc {
-    font-size: 1.15rem;
-    font-family: var(--font-main);
-    color: #475569;
-    max-width: 580px;
-    margin: 0 auto 24px;
-    line-height: 1.7;
-}
-
-.cert-score-box {
-    display: inline-block;
-    background: #fef3c7;
-    border: 2px dashed #b45309;
-    border-radius: 12px;
-    padding: 12px 28px;
-    font-size: 1.6rem;
-    font-weight: 900;
-    color: #b45309;
-    font-family: var(--font-mono);
-    margin-bottom: 30px;
-}
-
-.cert-footer-row {
+.leaderboard-actions {
     display: flex;
-    justify-content: space-between;
-    margin-top: 24px;
-    padding-top: 20px;
-    border-top: 1px solid #e2e8f0;
-    font-family: var(--font-main);
-    font-size: 0.9rem;
-    color: #64748b;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.leaderboard-filter {
+    padding: 8px 14px;
+    border-radius: var(--radius-full);
+    border: 1.5px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 0.85rem;
+    font-weight: 700;
+    max-width: 260px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.leaderboard-filter:hover,
+.leaderboard-filter:focus {
+    border-color: var(--primary);
+    outline: none;
 }
 
 /* Lightbox Modal */
@@ -1911,6 +1867,39 @@ input[type="text"]:focus {
     .sidebar {
         min-width: 100%;
         padding: 24px 20px;
+    }
+
+    .mobile-timer-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        color: #f8fafc;
+        padding: 6px 12px;
+        border-radius: var(--radius-full);
+        font-family: var(--font-mono);
+        font-size: 0.88rem;
+        font-weight: 800;
+    }
+
+    .mobile-timer-pill.warning {
+        background: rgba(245, 158, 11, 0.25);
+        border-color: var(--warning);
+        color: #fde68a;
+    }
+
+    .mobile-timer-pill.urgent {
+        background: rgba(239, 68, 68, 0.3);
+        border-color: var(--danger);
+        color: #fecaca;
+        animation: heartbeatFire 1.2s infinite ease-in-out;
+    }
+
+    .toast-container {
+        bottom: 78px;
+        right: 14px;
+        left: 14px;
     }
 
     .feature-badges-grid {
@@ -2134,14 +2123,43 @@ select:focus-visible,
     }
 
     .submit-bottom {
-        position: sticky;
-        bottom: 10px;
-        z-index: 5;
-        padding: 10px;
-        margin: 12px -10px -10px;
-        background: color-mix(in srgb, var(--bg-sidebar) 88%, transparent);
-        backdrop-filter: blur(10px);
-        border-radius: var(--radius-md);
+        position: static;
+        padding: 0;
+        margin: 0;
+    }
+
+    .modal {
+        padding: 12px;
+    }
+
+    .modal-content {
+        padding: 24px 18px;
+        border-radius: 24px;
+    }
+
+    .modal-score {
+        font-size: 2.6rem;
+    }
+
+    .leaderboard-actions {
+        width: 100%;
+    }
+
+    .leaderboard-filter {
+        flex: 1;
+        max-width: none;
+    }
+
+    .leaderboard-card {
+        padding: 22px 16px;
+    }
+
+    .leaderboard-table th,
+    .leaderboard-table td,
+    .history-table th,
+    .history-table td {
+        padding: 11px 10px;
+        font-size: 0.84rem;
     }
 
     .nav-buttons-bar {
@@ -2184,33 +2202,6 @@ select:focus-visible,
 
     #particleCanvas {
         display: none;
-    }
-}
-
-/* Print Styles for Certificate */
-@media print {
-    body * {
-        visibility: hidden;
-    }
-    #certificateModal, #certificateModal * {
-        visibility: visible;
-    }
-    #certificateModal {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        height: 100%;
-        background: white !important;
-        display: block !important;
-    }
-    .cert-modal-content {
-        box-shadow: none;
-        border: 4px solid #b45309;
-        margin: 0 auto;
-    }
-    .no-print {
-        display: none !important;
     }
 }
 
@@ -2667,6 +2658,28 @@ body.no-scroll {
     font-family: var(--font-mono);
     cursor: pointer;
     transition: var(--transition);
+}
+
+/* Desktop: ẩn mobile-timer-pill vì sidebar bên phải đã hiển thị timer lớn */
+@media (min-width: 993px) {
+    .mobile-timer-pill {
+        display: none;
+    }
+}
+
+/* Mobile nhỏ: xếp dọc nhóm nút trong modal & cải thiện chạm cảm ứng */
+@media (max-width: 480px) {
+    .btn-group.row {
+        flex-direction: column;
+    }
+}
+
+button,
+.option-item,
+.q-num-btn,
+.filter-chip,
+.mobile-exam-btn {
+    touch-action: manipulation;
 }
 
 .unanswered-pill:hover {

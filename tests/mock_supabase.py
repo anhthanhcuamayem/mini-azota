@@ -1,4 +1,4 @@
-"""Mock Supabase PostgREST (in-memory) để test mà không cần project thật.
+"""Mock Supabase (PostgREST + Auth in-memory) để test/chạy local không cần project thật.
 
 Chạy: python3 tests/mock_supabase.py [port]   (mặc định 54321)
   GET    /rest/v1/{table}?select=*&<filters>&order=&limit=
@@ -6,15 +6,25 @@ Chạy: python3 tests/mock_supabase.py [port]   (mặc định 54321)
   PATCH  /rest/v1/{table}?<filters>
   DELETE /rest/v1/{table}?<filters>
 
+  POST   /auth/v1/admin/users
+  DELETE /auth/v1/admin/users/{id}
+  POST   /auth/v1/token?grant_type=password
+  GET    /auth/v1/user
+
 Hỗ trợ các toán tử mà supabase_store.py dùng: eq, neq, in, is.null.
 """
+import hashlib
 import json
+import secrets
 import sys
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlparse
 
 TABLES = {}
+AUTH_USERS = {}   # email -> {id, email, password_hash, user_metadata}
+AUTH_TOKENS = {}  # access_token -> email
 LOCK = threading.Lock()
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 54321
 
@@ -128,7 +138,24 @@ class Handler(BaseHTTPRequestHandler):
     def _wants_representation(self):
         return "return=representation" in self.headers.get("Prefer", "")
 
+    def _public_auth_user(self, rec):
+        return {
+            "id": rec["id"],
+            "email": rec["email"],
+            "user_metadata": dict(rec.get("user_metadata") or {}),
+        }
+
     def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/auth/v1/user":
+            auth_hdr = self.headers.get("Authorization", "")
+            token = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
+            with LOCK:
+                email = AUTH_TOKENS.get(token)
+                rec = AUTH_USERS.get(email) if email else None
+            if not rec:
+                return self._send({"msg": "Invalid token"}, 401)
+            return self._send(self._public_auth_user(rec))
         table, params, _ = self._table_and_params()
         if table is None:
             return self._send({"tables": {name: len(rows) for name, rows in TABLES.items()}})
@@ -145,6 +172,40 @@ class Handler(BaseHTTPRequestHandler):
         self._send(rows)
 
     def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/auth/v1/admin/users":
+            payload = self._body() or {}
+            email = (payload.get("email") or "").strip().lower()
+            password = payload.get("password") or ""
+            if not email or not password:
+                return self._send({"msg": "Email and password required"}, 400)
+            with LOCK:
+                if email in AUTH_USERS:
+                    return self._send({"msg": "User already registered"}, 422)
+                rec = {
+                    "id": str(uuid.uuid4()),
+                    "email": email,
+                    "password_hash": hashlib.sha256(password.encode("utf-8")).hexdigest(),
+                    "user_metadata": dict(payload.get("user_metadata") or {}),
+                }
+                AUTH_USERS[email] = rec
+            return self._send(self._public_auth_user(rec), 200)
+        if parsed.path == "/auth/v1/token":
+            payload = self._body() or {}
+            email = (payload.get("email") or "").strip().lower()
+            password = payload.get("password") or ""
+            pw_hash = hashlib.sha256(password.encode("utf-8")).hexdigest()
+            with LOCK:
+                rec = AUTH_USERS.get(email)
+                if not rec or rec["password_hash"] != pw_hash:
+                    return self._send({"error": "invalid_grant", "error_description": "Invalid login credentials"}, 400)
+                token = secrets.token_urlsafe(24)
+                AUTH_TOKENS[token] = email
+            return self._send({
+                "access_token": token,
+                "token_type": "bearer",
+                "user": self._public_auth_user(rec),
+            }, 200)
         table, params, _ = self._table_and_params()
         if table is None:
             return self._send({"error": "bad table"}, 404)
@@ -178,6 +239,14 @@ class Handler(BaseHTTPRequestHandler):
         self._send(None, 204)
 
     def do_DELETE(self):
+        parsed = urlparse(self.path)
+        if parsed.path.startswith("/auth/v1/admin/users/"):
+            uid = parsed.path[len("/auth/v1/admin/users/"):].strip("/")
+            with LOCK:
+                victim = next((e for e, r in AUTH_USERS.items() if r["id"] == uid), None)
+                if victim:
+                    del AUTH_USERS[victim]
+            return self._send({}, 200)
         table, params, _ = self._table_and_params()
         if table is None:
             return self._send({"error": "bad table"}, 404)

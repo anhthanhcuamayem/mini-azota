@@ -15,9 +15,9 @@ from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 import requests
 
-import school_store as store
-import supabase_auth as auth
-import supabase_store as db
+from . import school_store as store
+from . import supabase_auth as auth
+from . import supabase_store as db
 
 router = APIRouter(prefix="/api")
 
@@ -151,7 +151,7 @@ async def login(request: Request, payload: dict):
 @router.get("/auth/google")
 async def google_login(request: Request):
     origin = str(request.base_url).rstrip("/")
-    redirect_to = f"{origin}/portal.html?oauth=1"
+    redirect_to = f"{origin}/portal?oauth=1"
     try:
         return RedirectResponse(auth.google_url(redirect_to), status_code=307)
     except auth.AuthError:
@@ -415,6 +415,7 @@ async def list_exams(request: Request):
 async def create_exam(request: Request, title: str = Form(""),
                       subject: str = Form(""),
                       duration_minutes: int = Form(60),
+                      question_count: int = Form(0),
                       class_ids: str = Form(""),
                       quiz_id: str = Form(""),
                       file: UploadFile = File(None)):
@@ -423,7 +424,7 @@ async def create_exam(request: Request, title: str = Form(""),
         return _err(401, "Bạn chưa đăng nhập.")
     if user["role"] != "teacher":
         return _err(403, "Chỉ giáo viên mới tạo được đề.")
-    from main import extract_text, generate_questions, AIError  # import muộn để tránh vòng lặp
+    from main import extract_text, generate_questions, AIError, check_rate_limit  # import muộn để tránh vòng lặp
 
     source_text = ""
     filename = ""
@@ -442,6 +443,9 @@ async def create_exam(request: Request, title: str = Form(""),
         subject = subject.strip() or (quiz.get("subject") or "")
         title = title.strip() or quiz.get("title") or "Đề thi"
     elif file is not None and file.filename:
+        limited = check_rate_limit(request, "ai")
+        if limited:
+            return limited
         data = await file.read()
         if len(data) > 5 * 1024 * 1024:
             return _err(413, "File quá lớn (tối đa 5MB).")
@@ -452,8 +456,11 @@ async def create_exam(request: Request, title: str = Form(""),
         if len(source_text.strip()) < 200:
             return _err(400, "Không trích được nội dung đủ dài từ tài liệu (cần ít nhất 200 ký tự).")
         filename = file.filename
+        if question_count < 0 or question_count > 100:
+            return _err(400, "Số câu hỏi phải từ 0 (tự động) đến 100.")
+        req_count = question_count if question_count > 0 else None
         try:
-            questions = await asyncio.to_thread(generate_questions, source_text)
+            questions = await asyncio.to_thread(generate_questions, source_text, req_count)
         except AIError as e:
             return _err(502, str(e))
     else:
@@ -475,12 +482,28 @@ async def create_exam(request: Request, title: str = Form(""),
     return {"exam": _public_exam(exam)}
 
 
+@router.get("/exams/{exam_id}")
+async def get_exam_detail(request: Request, exam_id: str):
+    user = _me(request)
+    if not user:
+        return _err(401, "Bạn chưa đăng nhập.")
+    exam = store.get_exam(exam_id)
+    if not exam:
+        return _err(404, "Không tìm thấy đề.")
+    if exam.get("created_by") != user["id"]:
+        classes = store.classes_of_student(user["id"])
+        in_assigned_class = bool(set(exam.get("class_ids") or []).intersection(c["id"] for c in classes))
+        if not (exam.get("published") and in_assigned_class):
+            return _err(403, "Bạn không có quyền xem đề này.")
+    return {"exam": _public_exam(exam)}
+
+
 @router.post("/exams/{exam_id}/regenerate")
 async def regenerate_exam(request: Request, exam_id: str):
     user = _me(request)
     if not user:
         return _err(401, "Bạn chưa đăng nhập.")
-    from main import generate_questions, AIError
+    from main import generate_questions, AIError, check_rate_limit
 
     exam = store.get_exam(exam_id)
     if not exam:
@@ -489,6 +512,9 @@ async def regenerate_exam(request: Request, exam_id: str):
         return _err(403, "Chỉ người tạo đề mới sinh lại được.")
     if not exam.get("source_text"):
         return _err(400, "Đề này không có tài liệu nguồn để sinh lại.")
+    limited = check_rate_limit(request, "ai")
+    if limited:
+        return limited
     try:
         questions = await asyncio.to_thread(generate_questions, exam["source_text"])
     except AIError as e:
@@ -625,7 +651,9 @@ async def submit_attempt(request: Request, payload: dict):
     if not exam:
         return _err(404, "Đề thi không còn tồn tại.")
     shuffled = session.get("shuffled_questions") or []
-    if not isinstance(answers, list) or len(answers) != len(shuffled) or len(shuffled) == 0:
+    if not isinstance(answers, list) or len(answers) != len(shuffled) or len(shuffled) == 0 or any(
+        a is not None and not isinstance(a, str) for a in answers
+    ):
         return _err(400, "Dữ liệu câu trả lời không hợp lệ!")
 
     now = datetime.now(timezone.utc)
@@ -671,6 +699,7 @@ async def submit_attempt(request: Request, payload: dict):
                 "options": shuffled[i].get("options", []),
                 "userAnswer": answers[i],
                 "correctAnswer": shuffled[i].get("correctText", ""),
+                "explanation": shuffled[i].get("explanation", ""),
                 "isCorrect": (answers[i] == shuffled[i].get("correctText", ""))
                 if shuffled[i].get("correctText") else False,
             }

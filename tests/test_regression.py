@@ -74,11 +74,83 @@ norm = main.normalize_questions([
     {"text": "1", "options": ["p1", "p2", "p3", "p4"], "answer": "B"},
     {"text": "2", "options": ["p1", "p2", "p3", "p4"], "answer": "p3"},
     {"text": "3", "options": ["P1", "P2", "p3", "p4"], "answer": "p1"},
+    {"text": "4", "options": ["Hà Nội", "Huế", "Đà Nẵng", "Cần Thơ"], "answer": "  hà   nội. "},
+    {"text": "5", "options": ["x1", "x2", "x3", "x4"], "answer": "C."},
+    {"text": "6", "options": ["A. Dưới 3%", "B. Trên 70%", "**C. Khoảng 30%**", "D) 50%"],
+     "answer": "A", "explanation": "Theo tài liệu dưới 3%."},
 ])
-check("unit: answer dạng chữ cái + text (kể cả khác hoa/thường)",
-      len(norm) == 3 and norm[0]["correctText"] == "p2"
-      and norm[1]["correctText"] == "p3" and norm[2]["correctText"] == "P1",
-      json.dumps(norm, ensure_ascii=False)[:200])
+check("unit: answer dạng chữ cái + text + bỏ tiền tố A./B./C./D. + explanation",
+      len(norm) == 6 and norm[0]["correctText"] == "p2"
+      and norm[1]["correctText"] == "p3" and norm[2]["correctText"] == "P1"
+      and norm[3]["correctText"] == "Hà Nội" and norm[4]["correctText"] == "x3"
+      and norm[5]["options"] == ["Dưới 3%", "Trên 70%", "Khoảng 30%", "50%"]
+      and norm[5]["correctText"] == "Dưới 3%"
+      and norm[5]["explanation"] == "Theo tài liệu dưới 3%.",
+      json.dumps(norm, ensure_ascii=False)[:240])
+
+# nhận diện đề thi có sẵn vs tài liệu lý thuyết + trích xuất định dạng Word
+import io  # noqa: E402
+from docx import Document  # noqa: E402
+from docx.shared import RGBColor  # noqa: E402
+
+doc = Document()
+doc.add_paragraph("Câu 1: Choose the word whose underlined part differs:")
+p_q = doc.add_paragraph()
+for t, u, b in [("A. cl", False, False), ("ea", True, False), ("n  B. gr", False, False), ("ea", True, True)]:
+    r = p_q.add_run(t)
+    r.underline = u
+    if b:
+        r.bold = True
+        r.font.color.rgb = RGBColor(255, 0, 0)
+doc.add_paragraph("C. teach  D. mean")
+doc.add_paragraph("Câu 2: She ____ to school.")
+p_a = doc.add_paragraph()
+r1 = p_a.add_run("A. goes")
+r1.bold = True
+p_a.add_run("  B. go  C. going  D. gone")
+buf = io.BytesIO()
+doc.save(buf)
+docx_txt = main.extract_text("sample_exam.docx", buf.getvalue())
+check("unit: extract_text giữ <u> và ** từ .docx + nhận diện đề có sẵn",
+      "<u>ea</u>" in docx_txt and "**A. goes**" in docx_txt
+      and main._looks_like_existing_exam(docx_txt)
+      and not main._looks_like_existing_exam("Đây là đoạn văn mô tả về nước sạch và môi trường."),
+      docx_txt[:220])
+
+# auto-extract đề có sẵn (< 40 câu vẫn thành công) + truyền seen questions giữa các lô
+seen_prompts = []
+
+
+def stub_existing(prompt, **kw):
+    seen_prompts.append(prompt)
+    if len(seen_prompts) == 1:
+        return json.dumps(items(5, "EX"), ensure_ascii=False)
+    return json.dumps([], ensure_ascii=False)
+
+
+main.ai_chat = stub_existing
+try:
+    ex_qs = main.generate_questions(docx_txt)
+    check("unit: đề có sẵn tự trích xuất đúng 5 câu & truyền seen sang vòng 2",
+          len(ex_qs) == 5 and len(seen_prompts) == 2 and "EX 0" in seen_prompts[1],
+          f"count={len(ex_qs)} rounds={len(seen_prompts)}")
+finally:
+    main.ai_chat = orig
+
+# rate limit + admin_authorized unit
+from starlette.requests import Request  # noqa: E402
+fake_req = Request({"type": "http", "headers": [(b"x-admin-key", b"secret123")], "client": ("10.0.0.99", 1234)})
+orig_admin_key = main.ADMIN_KEY
+main.ADMIN_KEY = "secret123"
+try:
+    check("unit: admin_authorized qua header x-admin-key",
+          main.admin_authorized(fake_req, "") and not main.admin_authorized(fake_req, "sai"))
+finally:
+    main.ADMIN_KEY = orig_admin_key
+check("unit: check_rate_limit chặn khi vượt ngưỡng",
+      main.check_rate_limit(fake_req, "unit-rl", max_calls=2, window_sec=60) is None
+      and main.check_rate_limit(fake_req, "unit-rl", max_calls=2, window_sec=60) is None
+      and main.check_rate_limit(fake_req, "unit-rl", max_calls=2, window_sec=60).status_code == 429)
 
 # trích xuất vẫn chạy
 for name in ("fixture.docx", "fixture.pdf", "fixture.txt"):
@@ -105,6 +177,16 @@ check("sai mode -> 400", r.status_code == 400, r.text[:120])
 
 with open("/tmp/fixture.txt", encoding="utf-8") as f:
     content = f.read()
+r_short = requests.post(B + "/admin/upload",
+                        files={"file": ("fixture_10.txt", content)},
+                        data={"mode": "shared", "title": "Bộ đề 10 câu", "subject": "Tiếng Anh", "question_count": "10"},
+                        timeout=120)
+check("upload question_count=10 -> đúng 10 câu",
+      r_short.status_code == 200 and r_short.json().get("questions") == 10,
+      f"{r_short.status_code} {r_short.text[:160]}")
+if r_short.status_code == 200 and r_short.json().get("quiz_id"):
+    requests.delete(B + f"/admin/quizzes/{r_short.json()['quiz_id']}")
+
 r = requests.post(B + "/admin/upload",
                   files={"file": ("fixture.txt", content)},
                   data={"mode": "shared", "title": "Bộ đề Regression", "subject": "Tiếng Anh"},

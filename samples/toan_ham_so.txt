@@ -1,0 +1,7 @@
+Ôn tập Giải tích: Đạo hàm và Khảo sát hàm số
+
+Trong giải tích, đạo hàm của hàm số y = f(x) tại điểm x0 biểu thị tốc độ biến thiên tức thời của hàm số tại điểm đó và về mặt hình học chính là hệ số góc của tiếp tuyến với đồ thị tại điểm M(x0, f(x0)).
+
+Ứng dụng quan trọng nhất của đạo hàm là khảo sát tính đơn điệu và tìm cực trị của hàm số. Nếu f'(x) > 0 trên một khoảng K thì hàm số đồng biến trên K; ngược lại nếu f'(x) < 0 trên K thì hàm số nghịch biến trên K. Điểm x0 là điểm cực đại nếu đạo hàm đổi dấu từ dương sang âm khi đi qua x0, và là điểm cực tiểu nếu đạo hàm đổi dấu từ âm sang dương.
+
+Để tìm giá trị lớn nhất và giá trị nhỏ nhất của hàm số liên tục trên đoạn đóng [a, b], ta tính các giá trị của hàm số tại hai đầu mút f(a), f(b) và tại các điểm tới hạn trong khoảng (a, b) nơi f'(x) = 0 hoặc không xác định, sau đó so sánh để chọn giá trị lớn nhất và nhỏ nhất.

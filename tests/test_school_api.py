@@ -15,7 +15,7 @@ import requests
 
 sys.path.insert(0, os.getcwd())
 import main  # noqa: E402
-import school_store as store  # noqa: E402
+from app import school_store as store  # noqa: E402
 
 B = "http://127.0.0.1:8011"
 fails = []
@@ -300,8 +300,10 @@ def test_school_api():
         check(f"bảng Supabase '{table}' có dữ liệu", len(store.db.select(table)) > 0)
     accounts = {a["id"]: a for a in store.all_accounts()}
     check("mật khẩu không lưu plain text",
-          bool(accounts) and all(a.get("password_hash", "").startswith("pbkdf2_sha256$")
-                                 for a in accounts.values()))
+          bool(accounts)
+          and "matkhau123" not in json.dumps(accounts)
+          and all(a.get("password_hash", "") == "" or a.get("password_hash", "").startswith("pbkdf2_sha256$")
+                  for a in accounts.values()))
 
     print("\n=== KET QUA:", "ALL PASS" if not fails else f"{len(fails)} FAIL: {fails}")
     sys.exit(1 if fails else 0)

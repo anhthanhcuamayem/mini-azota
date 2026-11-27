@@ -218,6 +218,16 @@
         .mini-btn.danger { color: #b91c1c; border-color: #fecaca; }
         .mini-btn.danger:hover:not(:disabled) { background: #fee2e2; }
         .mini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        html[data-theme="dark"] .mini-btn { background: var(--bg-card-sub, #1e293b); }
+        html[data-theme="dark"] .quiz-badge.subject { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
+        html[data-theme="dark"] .quiz-badge.random { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+        @media (max-width: 640px) {
+            body { margin: 14px auto; padding: 0 12px 40px; }
+            .admin-card { padding: 18px 14px; border-radius: 16px; }
+            .top-links { flex-wrap: wrap; gap: 8px; }
+            .quiz-row { flex-direction: column; align-items: stretch; gap: 10px; }
+            .quiz-actions { justify-content: flex-end; }
+        }
     </style>
 </head>
 <body>
@@ -242,10 +252,10 @@
 
             <label class="admin-label" for="modeSelect">Chế độ đề</label>
             <select class="admin-select" id="modeSelect" name="mode">
-                <option value="shared">Một đề chung - AI sinh 1 lần, mọi thí sinh thi cùng bộ đề</option>
-                <option value="random">Đề ngẫu nhiên - mỗi lượt thi AI sinh bộ 40 câu mới</option>
+                <option value="random" selected>Đề ngẫu nhiên (Mặc định) - mỗi lượt thi AI tự động sinh bộ đề mới</option>
+                <option value="shared">Một đề chung - AI trích xuất hoặc sinh cố định 1 lần, mọi thí sinh thi cùng bộ đề</option>
             </select>
-            <div class="mode-desc">"Đề ngẫu nhiên" tốn token và chậm hơn mỗi lượt (~30-60s), chỉ dùng khi muốn mỗi thí sinh một đề.</div>
+            <div class="mode-desc">Số câu hỏi được xác định tự động (giữ nguyên toàn bộ câu nếu file là đề có sẵn, hoặc 40 câu nếu là tài liệu lý thuyết).</div>
 
             <div id="adminKeyWrap" style="display:none;">
                 <label class="admin-label" for="adminKey">Admin key</label>
@@ -313,17 +323,23 @@
             }).join('');
         }
 
+        function keyHeaders() {
+            const k = key();
+            return k ? { 'x-admin-key': k } : {};
+        }
+
         document.getElementById('quizList').addEventListener('click', async (e) => {
-            const regenId = e.target.getAttribute('data-regen');
-            const delId = e.target.getAttribute('data-del');
+            const regenBtn = e.target.closest('[data-regen]');
+            const delBtn = e.target.closest('[data-del]');
+            const regenId = regenBtn ? regenBtn.getAttribute('data-regen') : null;
+            const delId = delBtn ? delBtn.getAttribute('data-del') : null;
             if (regenId) {
-                e.target.disabled = true;
+                regenBtn.disabled = true;
                 showMsg(listMsg, 'Đang sinh lại bộ đề... (30-60s)', true);
                 const fd = new FormData();
                 fd.append('quiz_id', regenId);
-                const k = key(); if (k) fd.append('admin_key', k);
                 try {
-                    const res = await fetch('/admin/generate', { method: 'POST', body: fd });
+                    const res = await fetch('/admin/generate', { method: 'POST', headers: keyHeaders(), body: fd });
                     const data = await res.json().catch(() => ({}));
                     showMsg(listMsg, res.ok ? `Đã sinh lại ${data.questions} câu hỏi.` : (data.error || ('Lỗi ' + res.status)), res.ok);
                 } catch (err) { showMsg(listMsg, 'Lỗi kết nối: ' + err.message, false); }
@@ -331,10 +347,8 @@
             }
             if (delId) {
                 if (!confirm('Xóa bộ đề này khỏi kho?')) return;
-                const params = new URLSearchParams();
-                const k = key(); if (k) params.set('admin_key', k);
                 try {
-                    const res = await fetch('/admin/quizzes/' + encodeURIComponent(delId) + (params.toString() ? '?' + params : ''), { method: 'DELETE' });
+                    const res = await fetch('/admin/quizzes/' + encodeURIComponent(delId), { method: 'DELETE', headers: keyHeaders() });
                     const data = await res.json().catch(() => ({}));
                     showMsg(listMsg, res.ok ? 'Đã xóa bộ đề.' : (data.error || ('Lỗi ' + res.status)), res.ok);
                 } catch (err) { showMsg(listMsg, 'Lỗi kết nối: ' + err.message, false); }
@@ -373,13 +387,11 @@
             fd.append('title', document.getElementById('quizTitle').value);
             fd.append('subject', document.getElementById('quizSubject').value);
             fd.append('mode', document.getElementById('modeSelect').value);
-            const k = key();
-            if (k) fd.append('admin_key', k);
             uploadBtn.disabled = true;
-            uploadBtn.textContent = 'Đang xử lý... AI đang sinh 40 câu (30-60s, đừng đóng trang)';
+            uploadBtn.textContent = 'Đang xử lý... AI đang đọc tài liệu & tạo câu hỏi (đừng đóng trang)';
             uploadMsg.className = 'admin-msg';
             try {
-                const res = await fetch('/admin/upload', { method: 'POST', body: fd });
+                const res = await fetch('/admin/upload', { method: 'POST', headers: keyHeaders(), body: fd });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
                     showMsg(uploadMsg, data.questions > 0
@@ -393,11 +405,12 @@
                 showMsg(uploadMsg, 'Lỗi kết nối: ' + err.message, false);
             } finally {
                 uploadBtn.disabled = false;
-                uploadBtn.textContent = '+ Tạo bộ đề mới';
+                uploadBtn.innerHTML = '<i class="fa-solid fa-plus"></i> Tạo bộ đề mới';
                 loadStatus();
             }
         });
 
+        document.documentElement.setAttribute('data-theme', localStorage.getItem('olympiaTheme') || 'light');
         loadStatus();
     </script>
 </body>

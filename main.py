@@ -1,7 +1,9 @@
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import asyncio
+import hmac
 import io
 import json
 import os
@@ -9,14 +11,20 @@ import random
 import re
 import subprocess
 import tempfile
+import threading
+import time
 import uuid
 
 import requests
 
-import school_store as store
-import supabase_store as db
-import supabase_auth as auth
-from school_api import router as school_router
+from app import school_store as store
+from app import supabase_store as db
+from app import supabase_auth as auth
+from app.school_api import router as school_router
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
+STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 app = FastAPI()
 app.include_router(school_router)
@@ -38,22 +46,24 @@ async def get_favicon():
 
 @app.get("/style.css")
 async def get_style():
-    if os.path.exists("style.css"):
-        return FileResponse("style.css", media_type="text/css")
+    style_path = os.path.join(STATIC_DIR, "style.css")
+    if os.path.exists(style_path):
+        return FileResponse(style_path, media_type="text/css")
     return HTMLResponse("", status_code=404)
 
 EXAM_DURATION_MINUTES = 60
 EXAM_QUESTION_COUNT = 40
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MIN_SOURCE_CHARS = 200
-MAX_SOURCE_CHARS = 60000
+MAX_SOURCE_CHARS = 120000
 
 
-def load_env(path=".env"):
+def load_env(path=None):
     """Đọc file .env đơn giản (không ghi đè biến môi trường đã có)."""
-    if not os.path.exists(path):
+    env_path = path or os.path.join(BASE_DIR, ".env")
+    if not os.path.exists(env_path):
         return
-    with open(path, "r", encoding="utf-8") as f:
+    with open(env_path, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
@@ -86,6 +96,32 @@ AI_BASE_URL = os.environ.get("AI_BASE_URL", "").strip()
 AI_API_KEY = os.environ.get("AI_API_KEY", "").strip()
 AI_MODEL = os.environ.get("AI_MODEL", "llama-3.3-70b-versatile").strip()
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "").strip()
+RATE_LIMIT_AI_PER_MIN = int(os.environ.get("RATE_LIMIT_AI_PER_MIN", "30") or "30")
+
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS = defaultdict(list)
+
+
+def check_rate_limit(request: Request, bucket: str, max_calls: int = RATE_LIMIT_AI_PER_MIN, window_sec: int = 60):
+    """Giới hạn tần suất gọi các route tốn tài nguyên theo IP."""
+    if max_calls <= 0:
+        return None
+    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
+        request.client.host if request.client else "unknown"
+    )
+    key = f"{bucket}:{ip}"
+    now = time.monotonic()
+    with _RATE_LOCK:
+        hits = [t for t in _RATE_BUCKETS[key] if now - t < window_sec]
+        if len(hits) >= max_calls:
+            _RATE_BUCKETS[key] = hits
+            return JSONResponse(
+                status_code=429,
+                content={"error": "Thao tác quá nhanh. Vui lòng thử lại sau ít phút."},
+            )
+        hits.append(now)
+        _RATE_BUCKETS[key] = hits
+    return None
 
 def chat_completions_url(base_url):
     url = (base_url or "").strip().rstrip("/")
@@ -143,8 +179,48 @@ class AIError(Exception):
     """Lỗi khi gọi AI sinh đề."""
 
 
+def _run_is_marked(run):
+    """Nhận diện run được tô đậm, highlight hoặc tô màu (dấu hiệu đáp án trong Word)."""
+    if run.bold:
+        return True
+    try:
+        if run.font.highlight_color is not None:
+            return True
+        rgb = run.font.color.rgb if run.font.color else None
+        if rgb is not None and str(rgb).upper() not in ("000000", "FFFFFF", "AUTO"):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _docx_paragraph_text(paragraph):
+    """Trích văn bản từ đoạn Word, giữ dấu gạch chân <u>...</u> và ký hiệu đậm/màu **...**."""
+    runs = getattr(paragraph, "runs", None) or []
+    if not runs:
+        return paragraph.text or ""
+    segments = []
+    for r in runs:
+        txt = r.text or ""
+        if not txt:
+            continue
+        is_u = bool(r.underline) and bool(txt.strip())
+        is_m = _run_is_marked(r) and bool(txt.strip())
+        if segments and segments[-1][1] == is_u and segments[-1][2] == is_m:
+            segments[-1][0] += txt
+        else:
+            segments.append([txt, is_u, is_m])
+    out = []
+    for txt, is_u, is_m in segments:
+        chunk = f"<u>{txt}</u>" if is_u else txt
+        if is_m:
+            chunk = f"**{chunk}**"
+        out.append(chunk)
+    return "".join(out)
+
+
 def extract_text(filename, data):
-    """Trích văn bản thuần từ .txt/.md/.docx/.pdf."""
+    """Trích văn bản từ .txt/.md/.docx/.doc/.pdf (giữ dấu hiệu định dạng Word)."""
     ext = os.path.splitext(filename or "")[1].lower()
     if ext in (".txt", ".md"):
         return data.decode("utf-8", errors="replace")
@@ -179,10 +255,20 @@ def extract_text(filename, data):
             if isinstance(e, ValueError):
                 raise
             raise ValueError("Không đọc được file Word (file có thể bị hỏng hoặc không đúng định dạng .docx).") from e
-        parts = [p.text for p in doc.paragraphs if p.text and p.text.strip()]
+        parts = []
+        for p in doc.paragraphs:
+            line = _docx_paragraph_text(p)
+            if line and line.strip():
+                parts.append(line.strip())
         for table in doc.tables:
             for row in table.rows:
-                cells = [c.text.strip() for c in row.cells if c.text and c.text.strip()]
+                cells = []
+                for c in row.cells:
+                    cell_text = "\n".join(
+                        _docx_paragraph_text(p).strip() for p in c.paragraphs if p.text and p.text.strip()
+                    ).strip()
+                    if cell_text:
+                        cells.append(cell_text)
                 if cells:
                     parts.append(" | ".join(cells))
         return "\n".join(parts)
@@ -195,11 +281,14 @@ def extract_text(filename, data):
             reader = PdfReader(io.BytesIO(data))
         except Exception:
             raise ValueError("Không đọc được file PDF (file có thể bị hỏng hoặc là ảnh scan).")
-        return "\n".join((page.extract_text() or "") for page in reader.pages)
+        pdf_text = "\n".join((page.extract_text() or "") for page in reader.pages)
+        if len(re.sub(r"\s+", "", pdf_text)) < 50:
+            raise ValueError("File PDF không có lớp văn bản (có thể là file ảnh scan). Hãy chuyển sang file Word (.docx) hoặc PDF có văn bản.")
+        return pdf_text
     raise ValueError("Định dạng không hỗ trợ. Chỉ nhận file .pdf, .doc, .docx, .txt, .md")
 
 
-def ai_chat(user_prompt, temperature=0.4, max_tokens=4096):
+def ai_chat(user_prompt, temperature=0.3, max_tokens=8192):
     if not AI_BASE_URL or not AI_API_KEY:
         raise AIError("Chưa cấu hình AI: điền AI_BASE_URL và AI_API_KEY vào file .env rồi khởi động lại server.")
     url = chat_completions_url(AI_BASE_URL)
@@ -250,83 +339,188 @@ def extract_json_array(content):
     return items
 
 
+def _clean_markdown_marks(s):
+    return str(s or "").replace("**", "").strip()
+
+
+def _strip_option_prefix(opt):
+    cleaned = _clean_markdown_marks(opt)
+    stripped = re.sub(r"^(?:[A-Da-d]\s*[.):]\s+|[A-Da-d]\s+-\s+)", "", cleaned).strip()
+    return stripped or cleaned
+
+
+def _norm_choice_text(s):
+    return re.sub(r"\s+", " ", _strip_option_prefix(s)).rstrip(".").lower()
+
+
 def normalize_questions(items):
     """Chuẩn hóa + lọc câu hỏi không hợp lệ từ AI."""
     out = []
     for item in items:
         if not isinstance(item, dict):
             continue
-        text = str(item.get("text") or item.get("question") or "").strip()
+        text = _clean_markdown_marks(item.get("text") or item.get("question") or "")
         options = item.get("options") or item.get("choices") or []
         if not isinstance(options, list):
             continue
-        options = [str(o).strip() for o in options][:4]
+        options = [_strip_option_prefix(o) for o in options][:4]
         if not text or len(options) != 4 or any(not o for o in options):
             continue
-        raw_answer = str(item.get("answer") or item.get("correct") or "").strip()
+        raw_answer = _clean_markdown_marks(item.get("answer") or item.get("correct") or "")
         answer = raw_answer.upper()
+        letter_match = re.fullmatch(r"([A-D])(?:[.):\s].*)?", answer)
         if answer in {"A", "B", "C", "D"}:
             correct = options[ord(answer) - ord("A")]
+        elif letter_match and len(raw_answer) <= 3:
+            correct = options[ord(letter_match.group(1)) - ord("A")]
         else:
-            # AI có thể trả đáp án dạng văn bản -> khớp cả đúng chữ lẫn không phân biệt hoa thường
-            correct = next((o for o in options if o == raw_answer), "")
+            # AI có thể trả đáp án dạng văn bản -> khớp đúng chữ, không phân biệt hoa/thường hoặc khoảng trắng dư
+            cleaned_ans = _strip_option_prefix(raw_answer)
+            correct = next((o for o in options if o == raw_answer or o == cleaned_ans), "")
             if not correct:
-                correct = next((o for o in options if o.lower() == raw_answer.lower()), "")
+                correct = next((o for o in options if o.lower() == cleaned_ans.lower()), "")
+            if not correct:
+                norm_ans = _norm_choice_text(raw_answer)
+                correct = next((o for o in options if _norm_choice_text(o) == norm_ans), "")
         if not correct:
             continue
-        out.append({"text": text, "imageUrl": "", "options": options, "correctText": correct})
+        explanation = _clean_markdown_marks(item.get("explanation") or item.get("explain") or "")
+        out.append({
+            "text": text,
+            "imageUrl": "",
+            "options": options,
+            "correctText": correct,
+            "explanation": explanation,
+        })
     return out
 
 
-def build_prompt(source, needed, round_no):
+def _looks_like_existing_exam(text):
+    """Phát hiện tài liệu là đề thi đã có sẵn câu hỏi & phương án A/B/C/D."""
+    plain = _clean_markdown_marks(text)
+    q_markers = len(re.findall(r"(?im)(?:^|\n)\s*(?:câu|question|bài)\s+\d+\b", plain))
+    num_markers = len(re.findall(r"(?m)^\s*\d{1,3}[.)]\s+\S+", plain))
+    opt_markers = len(re.findall(r"(?m)(?:^|\s)[A-D][.)]\s+\S+", plain))
+    return ((q_markers >= 2 or num_markers >= 3) and opt_markers >= 4) or opt_markers >= 8
+
+
+def _slice_source_for_prompt(source, max_chars=MAX_SOURCE_CHARS):
+    text = (source or "").strip()
+    if len(text) <= max_chars:
+        return text
+    head_len = int(max_chars * 0.8)
+    tail_len = max_chars - head_len - 40
+    return text[:head_len] + "\n...[nội dung giữa đã rút gọn]...\n" + text[-tail_len:]
+
+
+def build_prompt(source, needed, round_no, existing_questions=None, is_exam=False):
+    existing_block = ""
+    if existing_questions:
+        titles = "\n".join(f"- {q[:120]}" for q in existing_questions[-40:])
+        existing_block = (
+            "\nDANH SÁCH CÂU HỎI ĐÃ CÓ (KHÔNG lặp lại hoặc trích xuất lại các câu này):\n"
+            f"{titles}\n"
+        )
+    schema = (
+        "[{\"text\": \"Nội dung câu hỏi\", "
+        "\"options\": [\"Phương án 1\", \"Phương án 2\", \"Phương án 3\", \"Phương án 4\"], "
+        "\"answer\": \"A\", "
+        "\"explanation\": \"Giải thích ngắn gọn 1-2 câu vì sao đáp án đúng\"}]"
+    )
+    if is_exam:
+        target_rule = (
+            f"Hãy trích xuất TỐI ĐA (hoặc viết đúng {needed} câu nếu đủ) các câu hỏi trắc nghiệm "
+            "CÓ SẴN trong đề thi dưới đây, giữ nguyên nội dung câu hỏi và 4 phương án gốc."
+        )
+        return (
+            f"Bạn là trợ lý số hóa đề thi. Tài liệu dưới đây LÀ MỘT ĐỀ THI CÓ SẴN.\n{target_rule}\n"
+            "Yêu cầu bắt buộc:\n"
+            "- KHÔNG hỏi về tiêu đề, bố cục hay 'phương án nào nằm ở chữ cái nào trong file'. "
+            "Phải giữ đúng câu hỏi kiến thức gốc của đề (kể cả chỗ trống `____` và thẻ `<u>...</u>` gạch chân chữ trong từ phát âm).\n"
+            "- Giữ nguyên ngôn ngữ gốc của đề (đề Tiếng Anh giữ Tiếng Anh, đề Tiếng Việt giữ Tiếng Việt).\n"
+            "- Nếu trong file có dấu `**...**` (in đậm/màu/highlight) hoặc `<u>...</u>` bọc cả một phương án (trong khi các phương án khác không có), hoặc có bảng đáp án ở cuối file, đó là ĐÁP ÁN ĐÚNG của giáo viên -> hãy dùng đúng đáp án đó. Nếu không có đánh dấu sẵn, hãy tự giải chính xác.\n"
+            "- KHÔNG đưa tiền tố `A.`, `B.`, `C.`, `D.` hay ký hiệu `**` vào các phần tử của mảng `options`.\n"
+            f"- Lần xử lý thứ {round_no}: bỏ qua các câu đã trích xuất ở danh sách bên dưới.\n"
+            f"{existing_block}"
+            "- Trả về DUY NHẤT một mảng JSON, không markdown, dạng:\n"
+            f"{schema}\n"
+            "Trong đó \"answer\" là chữ cái A/B/C/D chỉ vị trí phương án đúng trong mảng `options`.\n\n"
+            f"ĐỀ THI GỐC:\n{source}"
+        )
     return (
         f"Bạn là giáo viên ra đề. Dựa CHỈ vào tài liệu dưới đây, viết đúng {needed} câu hỏi "
-        "trắc nghiệm tiếng Việt, mỗi câu có 4 phương án A/B/C/D và đúng 1 đáp án đúng.\n"
-        "Yêu cầu:\n"
-        f"- Lần sinh thứ {round_no}: không trùng lặp với câu hỏi đã có (nếu hệ thống yêu cầu thêm).\n"
-        "- Phủ toàn bộ nội dung tài liệu, không hỏi thông tin ngoài tài liệu.\n"
-        "- Trả về DUY NHẤT một mảng JSON, không giải thích, không markdown, không ký tự ngoài JSON, dạng:\n"
-        "[{\"text\": \"Nội dung câu hỏi\", \"options\": [\"A\", \"B\", \"C\", \"D\"], \"answer\": \"A\"}]\n"
+        "trắc nghiệm, mỗi câu có 4 phương án và đúng 1 đáp án đúng.\n"
+        "Yêu cầu bắt buộc:\n"
+        f"- Lần sinh thứ {round_no}: tuyệt đối không trùng lặp với danh sách câu hỏi đã có.\n"
+        "- Giữ đúng ngôn ngữ chính của tài liệu (tài liệu Tiếng Anh thì viết câu hỏi & đáp án bằng Tiếng Anh; tài liệu Tiếng Việt viết bằng Tiếng Việt).\n"
+        "- KHÔNG đưa tiền tố `A.`, `B.`, `C.`, `D.` vào các phần tử của mảng `options` (chỉ ghi nội dung phương án).\n"
+        "- Phủ đều nội dung tài liệu, không bịa thông tin ngoài tài liệu.\n"
+        f"{existing_block}"
+        "- Trả về DUY NHẤT một mảng JSON, không markdown, không ký tự ngoài JSON, dạng:\n"
+        f"{schema}\n"
         "Trong đó \"answer\" là chữ cái A/B/C/D chỉ phương án đúng.\n\n"
         f"TÀI LIỆU:\n{source}"
     )
 
 
-def generate_questions(source_text, count=EXAM_QUESTION_COUNT):
-    """Gọi AI sinh đúng `count` câu hợp lệ (tự thử lại nếu AI trả thiếu/sai)."""
-    source = (source_text or "").strip()[:MAX_SOURCE_CHARS]
+def generate_questions(source_text, count=None):
+    """Trích xuất đề có sẵn hoặc gọi AI sinh đủ `count` câu hợp lệ."""
+    source = _slice_source_for_prompt(source_text)
     if not source:
         raise AIError("Tài liệu rỗng, không thể sinh đề.")
+    is_exam = _looks_like_existing_exam(source)
+    auto_extract = is_exam and (count is None or count <= 0)
+    target = None if auto_extract else (count if (count and count > 0) else EXAM_QUESTION_COUNT)
     collected, seen = [], set()
     last_error = ""
-    # Tối đa 8 lô: mỗi lô hỏi 10 câu, cho phép thử lại lô lỗi/thiếu.
-    for attempt in range(1, 9):
-        # Chia nhỏ để provider không phải xử lý một phản hồi 40 câu quá lớn.
-        needed = min(10, count - len(collected))
-        if needed <= 0:
-            break
+    max_rounds = 5 if auto_extract else 8
+    for attempt in range(1, max_rounds + 1):
+        if target is not None:
+            remaining = target - len(collected)
+            if remaining <= 0:
+                break
+            needed = min(20, remaining)
+        else:
+            needed = 40
         try:
-            content = ai_chat(build_prompt(source, needed, attempt))
+            content = ai_chat(
+                build_prompt(
+                    source,
+                    needed,
+                    attempt,
+                    existing_questions=[q["text"] for q in collected],
+                    is_exam=is_exam,
+                )
+            )
             raw = extract_json_array(content)
         except AIError as e:
             last_error = str(e)
             continue
+        added_this_round = 0
         for question in normalize_questions(raw):
             key = question["text"].lower()[:150]
             if key in seen:
                 continue
             seen.add(key)
             collected.append(question)
-            if len(collected) >= count:
+            added_this_round += 1
+            if target is not None and len(collected) >= target:
                 break
-    if len(collected) < count:
+        if auto_extract and added_this_round == 0:
+            break
+    if auto_extract:
+        if not collected:
+            detail = f" ({last_error})" if last_error else ""
+            raise AIError(f"Không trích xuất được câu hỏi hợp lệ nào từ đề thi.{detail}")
+        return collected
+    if len(collected) < target:
         detail = f" ({last_error})" if last_error else ""
-        raise AIError(f"AI chỉ sinh được {len(collected)}/{count} câu hợp lệ.{detail}")
-    return collected[:count]
+        raise AIError(f"AI chỉ sinh được {len(collected)}/{target} câu hợp lệ.{detail}")
+    return collected[:target]
 
 @app.get("/", response_class=HTMLResponse)
 async def get_home():
-    with open("index.html", "r", encoding="utf-8") as f:
+    with open(os.path.join(TEMPLATES_DIR, "index.html"), "r", encoding="utf-8") as f:
         return f.read()
 
 def _public_quiz(quiz):
@@ -387,6 +581,9 @@ async def start_exam(request: Request):
         # The server owns the answer key and creates the exam order. Never trust
         # question content or correct answers supplied by the browser.
         if quiz.get("mode") == "random":
+            limited = check_rate_limit(request, "ai")
+            if limited:
+                return limited
             try:
                 questions = await asyncio.to_thread(generate_questions, quiz.get("source_text") or "")
             except AIError as e:
@@ -481,6 +678,7 @@ async def handle_submit(request: Request):
                     "options": shuffled_questions[i].get("options", []),
                     "userAnswer": user_answers[i],
                     "correctAnswer": shuffled_questions[i].get("correctText", ""),
+                    "explanation": shuffled_questions[i].get("explanation", ""),
                     "isCorrect": (user_answers[i] == shuffled_questions[i].get("correctText", "")) if shuffled_questions[i].get("correctText", "") else False
                 }
                 for i in range(total)
@@ -493,22 +691,25 @@ async def handle_submit(request: Request):
 def admin_authorized(request: Request, admin_key: str) -> bool:
     if not ADMIN_KEY:
         return True
-    return admin_key == ADMIN_KEY or request.headers.get("x-admin-key") == ADMIN_KEY
+    provided = admin_key or request.headers.get("x-admin-key") or ""
+    return bool(provided) and hmac.compare_digest(provided, ADMIN_KEY)
 
 
 @app.get("/admin")
 async def admin_page():
-    if not os.path.exists("admin.html"):
+    admin_path = os.path.join(TEMPLATES_DIR, "admin.html")
+    if not os.path.exists(admin_path):
         return HTMLResponse("Không tìm thấy admin.html", status_code=404)
-    with open("admin.html", "r", encoding="utf-8") as f:
+    with open(admin_path, "r", encoding="utf-8") as f:
         return HTMLResponse(f.read())
 
 
 @app.get("/portal")
 async def portal_page():
-    if not os.path.exists("portal.html"):
+    portal_path = os.path.join(TEMPLATES_DIR, "portal.html")
+    if not os.path.exists(portal_path):
         return HTMLResponse("Không tìm thấy portal.html", status_code=404)
-    with open("portal.html", "r", encoding="utf-8") as f:
+    with open(portal_path, "r", encoding="utf-8") as f:
         return HTMLResponse(f.read())
 
 
@@ -534,11 +735,17 @@ async def admin_status():
 @app.post("/admin/upload")
 async def admin_upload(request: Request, file: UploadFile = File(...),
                        title: str = Form(""), subject: str = Form(""),
-                       mode: str = Form("shared"), admin_key: str = Form("")):
+                       mode: str = Form("random"), question_count: int = Form(0),
+                       admin_key: str = Form("")):
     if not admin_authorized(request, admin_key):
         return JSONResponse(status_code=403, content={"error": "Sai admin key."})
+    limited = check_rate_limit(request, "ai")
+    if limited:
+        return limited
     if mode not in ("shared", "random"):
         return JSONResponse(status_code=400, content={"error": "Mode không hợp lệ (chọn shared hoặc random)."})
+    if question_count < 0 or question_count > 100:
+        return JSONResponse(status_code=400, content={"error": "Số câu hỏi phải từ 0 (tự động) đến 100."})
     data = await file.read()
     if not data:
         return JSONResponse(status_code=400, content={"error": "File rỗng."})
@@ -554,8 +761,9 @@ async def admin_upload(request: Request, file: UploadFile = File(...),
     quiz_title = (title or "").strip() or os.path.splitext(file.filename or "Bộ đề")[0]
     questions = []
     if mode == "shared":
+        req_count = question_count if question_count > 0 else None
         try:
-            questions = await asyncio.to_thread(generate_questions, text)
+            questions = await asyncio.to_thread(generate_questions, text, req_count)
         except AIError as e:
             # vẫn lưu tài liệu để sinh lại sau
             quiz, _ = store.create_quiz(quiz_title, subject, mode, [], text, file.filename)
@@ -574,6 +782,33 @@ async def admin_upload(request: Request, file: UploadFile = File(...),
         "questions": len(questions),
         "source_chars": len(text),
     }
+
+
+@app.post("/admin/generate")
+async def admin_generate(request: Request, quiz_id: str = Form(""),
+                         question_count: int = Form(0), admin_key: str = Form("")):
+    if not admin_authorized(request, admin_key):
+        return JSONResponse(status_code=403, content={"error": "Sai admin key."})
+    limited = check_rate_limit(request, "ai")
+    if limited:
+        return limited
+    if question_count < 0 or question_count > 100:
+        return JSONResponse(status_code=400, content={"error": "Số câu hỏi phải từ 0 (tự động) đến 100."})
+    quiz = store.get_quiz(quiz_id.strip())
+    if not quiz:
+        return JSONResponse(status_code=404, content={"error": "Không tìm thấy bộ đề."})
+    source_text = (quiz.get("source_text") or "").strip()
+    if not source_text:
+        return JSONResponse(status_code=400, content={"error": "Bộ đề này không có tài liệu nguồn để sinh lại."})
+    req_count = question_count if question_count > 0 else None
+    try:
+        questions = await asyncio.to_thread(generate_questions, source_text, req_count)
+    except AIError as e:
+        return JSONResponse(status_code=502, content={"error": str(e)})
+    quiz, error = store.update_quiz(quiz["id"], questions=questions)
+    if error:
+        return JSONResponse(status_code=400, content={"error": error})
+    return {"message": "success", "quiz_id": quiz["id"], "questions": len(questions)}
 
 
 @app.patch("/admin/quizzes/{quiz_id}")
@@ -603,31 +838,54 @@ async def admin_delete_quiz(request: Request, quiz_id: str, admin_key: str = "")
 
 
 @app.get("/leaderboard")
-async def get_leaderboard():
+async def get_leaderboard(quiz_id: str = "", subject: str = ""):
+    quiz_id = (quiz_id or "").strip()
+    subject = (subject or "").strip()
     try:
-        submissions = store.anonymous_attempts()
+        submissions = store.attempts_of_quiz(quiz_id) if quiz_id else store.anonymous_attempts()
+        quizzes_map = {q["id"]: q for q in store.list_quizzes()}
     except db.SupabaseError:
         submissions = []
+        quizzes_map = {}
+
+    subject_lower = subject.lower()
     best = {}
     max_total = 0
     for sub in submissions:
         name = sub.get("user_name") or ""
         if not name:
             continue
+        sub_qid = sub.get("quiz_id") or ""
+        quiz_info = quizzes_map.get(sub_qid) or {}
+        sub_subject = (quiz_info.get("subject") or "").strip()
+        if subject_lower and sub_subject.lower() != subject_lower:
+            continue
         score = int(sub.get("score") or 0)
         dur = int(sub.get("duration_sec") or 0)
-        total = int(sub.get("total") or 0)
+        total = int(sub.get("total") or 0) or EXAM_QUESTION_COUNT
+        pct = (score / total) if total > 0 else 0.0
         max_total = max(max_total, total)
-        if (name not in best or score > best[name]["score"]
-                or (score == best[name]["score"] and dur < best[name]["duration_sec"])):
-            best[name] = {
+        best_key = name if quiz_id else f"{name}::{sub_qid}"
+        prev = best.get(best_key)
+        if (prev is None or (pct, score, -dur) > (prev["pct"], prev["score"], -prev["duration_sec"])):
+            best[best_key] = {
                 "name": name,
                 "score": score,
+                "total": total,
+                "pct": round(pct * 100, 1),
+                "quiz_id": sub_qid,
+                "subject": sub_subject,
+                "exam_title": sub.get("exam_title") or quiz_info.get("title") or "",
                 "duration_sec": dur,
                 "duration_formatted": format_duration(dur),
             }
-    top3 = sorted(best.values(), key=lambda x: (-x["score"], x["duration_sec"]))[:3]
-    return {"leaderboard": top3, "total_questions": max_total or EXAM_QUESTION_COUNT}
+    ranked = sorted(best.values(), key=lambda x: (-x["pct"], -x["score"], x["duration_sec"]))[:10]
+    return {
+        "leaderboard": ranked,
+        "total_questions": max_total or EXAM_QUESTION_COUNT,
+        "quiz_id": quiz_id or None,
+        "subject": subject or None,
+    }
 
 @app.get("/history/{name}")
 async def get_user_history(name: str):
@@ -649,7 +907,9 @@ async def get_user_history(name: str):
     return history
 
 @app.get("/admin-check-history")
-async def view_history():
+async def view_history(request: Request, admin_key: str = ""):
+    if not admin_authorized(request, admin_key):
+        return JSONResponse(status_code=403, content={"error": "Sai admin key."})
     try:
         return store.anonymous_attempts()
     except db.SupabaseError:

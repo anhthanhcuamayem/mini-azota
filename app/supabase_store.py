@@ -116,17 +116,25 @@ def _raise_for_status(resp):
         raise SupabaseError(f"Supabase trả về HTTP {resp.status_code}: {detail}")
 
 
+def _request(method, table, **kwargs):
+    _require()
+    try:
+        resp = requests.request(method, _rest_url(table), timeout=TIMEOUT, **kwargs)
+    except requests.RequestException as exc:
+        raise SupabaseError(f"Không kết nối được Supabase: {exc}") from exc
+    _raise_for_status(resp)
+    return resp
+
+
 def select(table, filters=None, columns="*", order=None, limit=None):
     """Đọc danh sách hàng. Trả về list[dict]."""
-    _require()
     params = {"select": columns}
     params.update(_filter_params(filters))
     if order:
         params["order"] = order
     if limit:
         params["limit"] = str(limit)
-    resp = requests.get(_rest_url(table), headers=_headers(), params=params, timeout=TIMEOUT)
-    _raise_for_status(resp)
+    resp = _request("GET", table, headers=_headers(), params=params)
     data = resp.json()
     return data if isinstance(data, list) else []
 
@@ -138,43 +146,34 @@ def select_one(table, filters=None, columns="*", order=None):
 
 def insert(table, rows, upsert=False, on_conflict=None):
     """Chèn (hoặc upsert) và trả về các hàng vừa ghi."""
-    _require()
     payload = rows if isinstance(rows, list) else [rows]
     prefer = "return=representation"
     if upsert:
         prefer += ",resolution=merge-duplicates"
     params = {"on_conflict": on_conflict} if (upsert and on_conflict) else None
-    resp = requests.post(_rest_url(table), headers=_headers(prefer), params=params,
-                         json=payload, timeout=TIMEOUT)
-    _raise_for_status(resp)
+    resp = _request("POST", table, headers=_headers(prefer), params=params, json=payload)
     return resp.json()
 
 
 def update(table, values, filters):
     """Cập nhật theo filters, trả về các hàng đã đổi."""
-    _require()
-    resp = requests.patch(_rest_url(table), headers=_headers("return=representation"),
-                          params=_filter_params(filters), json=values, timeout=TIMEOUT)
-    _raise_for_status(resp)
+    resp = _request("PATCH", table, headers=_headers("return=representation"),
+                    params=_filter_params(filters), json=values)
     return resp.json()
 
 
 def delete(table, filters):
-    _require()
-    resp = requests.delete(_rest_url(table), headers=_headers("return=representation"),
-                           params=_filter_params(filters), timeout=TIMEOUT)
-    _raise_for_status(resp)
+    resp = _request("DELETE", table, headers=_headers("return=representation"),
+                    params=_filter_params(filters))
     return resp.json()
 
 
 def count(table, filters=None):
-    _require()
     params = {"select": "*"}
     params.update(_filter_params(filters))
     headers = _headers("count=exact")
     headers["Range"] = "0-0"
-    resp = requests.get(_rest_url(table), headers=headers, params=params, timeout=TIMEOUT)
-    _raise_for_status(resp)
+    resp = _request("GET", table, headers=headers, params=params)
     content_range = resp.headers.get("Content-Range", "")
     if "/" in content_range:
         try:

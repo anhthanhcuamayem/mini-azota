@@ -48,7 +48,7 @@ def setup():
     # dọn bài nộp cũ của tài khoản test để lần chạy sau HS làm lại được
     hs_id = student.get(BASE + "/api/auth/me").json()["user"]["id"]
     try:
-        import supabase_store as db
+        from app import supabase_store as db
         removed = db.delete("attempts", [("user_id", hs_id)])
         if removed:
             print(f"đã dọn {len(removed)} bài nộp cũ của HS E2E")
@@ -196,7 +196,7 @@ async def browser_flow(ctx):
         check("danh sách bài thi có nút Vào phòng thi", has_btn is True)
         await ev("document.querySelector('[data-start]').click()")
         ok = await wait_for("location.search.indexOf('exam=') > -1", tries=30)
-        await asyncio.sleep(3)
+        await wait_for("!!document.getElementById('fullname') && document.getElementById('fullname').value.length > 0", tries=40)
         check("chuyển sang trang /?exam=<id>", ok)
         prefilled = await ev("document.getElementById('fullname').value")
         readonly = await ev("document.getElementById('fullname').readOnly")
@@ -208,6 +208,8 @@ async def browser_flow(ctx):
         cells = await ev("document.querySelectorAll('#questionPaletteGrid .q-num-btn').length")
         title = await ev("document.querySelector('.exam-header h2').innerText")
         check("đủ 40 câu + tiêu đề đề thi", cells == 40 and "Đề E2E" in str(title), f"cells={cells} title={title}")
+        desktop_pill_disp = await ev("getComputedStyle(document.getElementById('mobileTimerPill')).display")
+        check("desktop ẩn mobileTimerPill (dùng timer sidebar)", desktop_pill_disp == "none", desktop_pill_disp)
 
         # ---------- 4. làm 5 câu rồi nộp ----------
         for i in range(5):
@@ -222,7 +224,10 @@ async def browser_flow(ctx):
         await ev("document.getElementById('confirmSubmitBtn').click()")
         ok = await wait_for("document.getElementById('resultModal').style.display === 'flex'", tries=40)
         score = await ev("document.getElementById('modalScore').innerText")
-        check("nộp bài -> modal kết quả hiện điểm", ok and bool(str(score).endswith("/40")), f"score={score}")
+        skipped_txt = await ev("document.getElementById('statSkippedCount').innerText")
+        check("nộp bài -> modal kết quả hiện điểm & thống kê thật",
+              ok and bool(str(score).endswith("/40")) and str(skipped_txt).startswith("35/40"),
+              f"score={score} skipped={skipped_txt}")
 
         # ---------- 5. GV đăng nhập, xem lớp + bảng điểm ----------
         await goto(BASE + "/portal")
@@ -235,7 +240,8 @@ async def browser_flow(ctx):
         check("đăng nhập GV bằng form", ok)
         await asyncio.sleep(1)
         text = await ev("document.body.innerText")
-        check("GV thấy lớp 12B2 E2E + mã lớp", "12B2 E2E" in text and "Tạo lớp mới" in text)
+        check("GV thấy lớp 12B2 E2E + mã lớp",
+              "12B2 E2E" in text and ("Tạo lớp học mới" in text or "Tạo lớp mới" in text))
         opened = await ev("document.querySelector('[data-open]')?.click() || true")
         await asyncio.sleep(2)
         text = await ev("document.body.innerText")
@@ -320,7 +326,7 @@ async def browser_flow(ctx):
         check("portal bên trong không tràn ngang ở 390px",
               isinstance(frame_scroll_w, int) and frame_scroll_w <= 392,
               f"portalScrollW={frame_scroll_w}")
-        # portal mở riêng (không nhúng trong drawer) cũng không được tràn ngang trên điện thoại
+        # portal mở riêng (không nhúng trong drawer) và /admin cũng không tràn ngang trên điện thoại
         await send("Page.navigate", {"url": BASE + "/portal"})
         await asyncio.sleep(2.5)
         stand_w = await ev("document.documentElement.scrollWidth")
@@ -328,12 +334,19 @@ async def browser_flow(ctx):
         check("portal đứng riêng không tràn ngang ở 390px",
               isinstance(stand_w, int) and isinstance(stand_in, int) and stand_w <= stand_in + 1,
               f"portalScrollW={stand_w} innerW={stand_in}")
+        await send("Page.navigate", {"url": BASE + "/admin"})
+        await asyncio.sleep(1.5)
+        adm_w = await ev("document.documentElement.scrollWidth")
+        adm_in = await ev("window.innerWidth")
+        check("/admin không tràn ngang ở 390px",
+              isinstance(adm_w, int) and isinstance(adm_in, int) and adm_w <= adm_in + 1,
+              f"adminScrollW={adm_w} innerW={adm_in}")
         await send("Emulation.clearDeviceMetricsOverride")
 
         # ---------- 9. HS đăng nhập TRONG drawer -> vào phòng thi ngay tại trang ----------
         # dọn bài nộp của HS E2E để nút "Vào phòng thi" hiện lại
         try:
-            import supabase_store as db
+            from app import supabase_store as db
             db.delete("attempts", [("user_id", ctx["student_id"])])
         except Exception as e:  # pragma: no cover - dọn dẹp tiện ích
             print("bỏ qua dọn bài nộp HS:", e)
@@ -343,12 +356,14 @@ async def browser_flow(ctx):
         await ev("window.__noNav = 'still-here'")
         await ev("document.getElementById('portalToggleBtn').click()")
         await wait_for("!!document.querySelector('.portal-drawer.open')", tries=20)
-        ok = await wait_for(f"!!{frame}.document.getElementById('logoutBtn')", tries=60)
+        ok = await wait_for(
+            f"!!{frame}.document.getElementById('appView') && "
+            f"!{frame}.document.getElementById('appView').classList.contains('hidden')", tries=60)
         check("drawer thấy phiên giáo viên để đăng xuất", ok)
         # chờ portal trong drawer tải xong dữ liệu, tránh việc đăng xuất đúng lúc request
         # danh sách lớp đang bay -> response 401 (đúng nhưng làm nhiễu kiểm tra request lỗi)
         ok = await wait_for(
-            f"!!{frame}.document.getElementById('panel') && "
+            f"!!{frame}.document.getElementById('createClassBtn') && "
             f"{frame}.document.getElementById('panel').innerText.indexOf('Đang tải') === -1", tries=60)
         check("portal trong drawer tải xong danh sách lớp", ok)
         await ev(f"{frame}.document.getElementById('logoutBtn').click()")
@@ -383,6 +398,86 @@ async def browser_flow(ctx):
         check("drawer tự đóng khi vào phòng thi",
               await ev("!document.querySelector('.portal-drawer.open')") is True)
 
+        # kiểm tra mobile 390px trong lúc đang thi: timer pill phải hiển thị và không tràn ngang
+        await send("Emulation.setDeviceMetricsOverride",
+                   {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True})
+        await asyncio.sleep(0.6)
+        mob_pill_disp = await ev("getComputedStyle(document.getElementById('mobileTimerPill')).display")
+        mob_exam_w = await ev("document.documentElement.scrollWidth")
+        mob_exam_in = await ev("window.innerWidth")
+        check("điện thoại 390px thấy đồng hồ trên header & không tràn ngang khi thi",
+              mob_pill_disp != "none" and isinstance(mob_exam_w, int) and mob_exam_w <= mob_exam_in + 1,
+              f"display={mob_pill_disp} scrollW={mob_exam_w} innerW={mob_exam_in}")
+        await send("Emulation.clearDeviceMetricsOverride")
+
+        # ---------- 10. Bảng xếp hạng trên trang chủ khớp đúng từng bộ đề đã chọn ----------
+        from app import school_store as store
+        samples_dir = os.path.join(os.getcwd(), "samples")
+        quiz_specs = [
+            ("tieng_anh_water_scarcity.txt", "E2E Đề Tiếng Anh", "Tiếng Anh", "Thi Sinh Anh"),
+            ("toan_ham_so.txt", "E2E Đề Toán", "Toán", "Thi Sinh Toan"),
+            ("lich_su_viet_nam.md", "E2E Đề Lịch Sử", "Lịch sử", None),
+        ]
+        e2e_quizzes = {}
+        for fname, qtitle, qsubj, runner_name in quiz_specs:
+            with open(os.path.join(samples_dir, fname), "rb") as f:
+                up = requests.post(BASE + "/admin/upload",
+                                   files={"file": (fname, f.read())},
+                                   data={"title": qtitle, "subject": qsubj, "mode": "shared"},
+                                   timeout=120)
+            assert up.status_code == 200, f"upload {qtitle}: {up.status_code} {up.text[:150]}"
+            qid = up.json()["quiz_id"]
+            e2e_quizzes[qtitle] = qid
+            if runner_name:
+                st = requests.post(BASE + "/start", json={"name": runner_name, "quiz_id": qid}, timeout=60)
+                assert st.status_code == 200, st.text
+                sid_q = st.json()["session_id"]
+                sess_q = store.get_exam_session(sid_q)
+                ans_q = [q["correctText"] for q in sess_q["shuffled_questions"]]
+                sb = requests.post(BASE + "/submit", json={"session_id": sid_q, "answers": ans_q})
+                assert sb.status_code == 200, sb.text
+
+        await goto(BASE + "/")
+        ok = await wait_for("document.querySelectorAll('#quizSelect option').length >= 4", tries=30)
+        check("trang chủ nạp đủ danh sách các bộ đề vào #quizSelect", ok)
+
+        # Chưa chọn bộ đề -> không hiện điểm của bài khác
+        lb_empty = await ev("document.getElementById('leaderboardBody').innerText")
+        check("chưa chọn bộ đề -> bảng xếp hạng không trộn lẫn điểm bài khác",
+              "Chưa chọn bộ đề" in str(lb_empty) and "Thi Sinh Anh" not in str(lb_empty) and "Thi Sinh Toan" not in str(lb_empty),
+              str(lb_empty)[:180])
+
+        # Chọn đề Tiếng Anh -> chỉ hiện Thi Sinh Anh
+        await ev(f"(() => {{ const s = document.getElementById('quizSelect'); s.value = '{e2e_quizzes['E2E Đề Tiếng Anh']}'; s.dispatchEvent(new Event('change')); }})()")
+        ok = await wait_for("document.getElementById('leaderboardBody').innerText.indexOf('Thi Sinh Anh') > -1", tries=20)
+        lb_anh = await ev("document.getElementById('leaderboardBody').innerText")
+        title_anh = await ev("document.getElementById('leaderboardTitleText').innerText")
+        check("chọn đề Tiếng Anh -> chỉ hiện bảng xếp hạng Tiếng Anh",
+              ok and "Thi Sinh Toan" not in str(lb_anh) and "E2E Đề Tiếng Anh" in str(title_anh),
+              f"title={title_anh!r} body={str(lb_anh)[:160]}")
+
+        # Chọn đề Toán -> chỉ hiện Thi Sinh Toan
+        await ev(f"(() => {{ const s = document.getElementById('quizSelect'); s.value = '{e2e_quizzes['E2E Đề Toán']}'; s.dispatchEvent(new Event('change')); }})()")
+        ok = await wait_for("document.getElementById('leaderboardBody').innerText.indexOf('Thi Sinh Toan') > -1", tries=20)
+        lb_toan = await ev("document.getElementById('leaderboardBody').innerText")
+        title_toan = await ev("document.getElementById('leaderboardTitleText').innerText")
+        check("chọn đề Toán -> chỉ hiện bảng xếp hạng Toán (không dính Tiếng Anh)",
+              ok and "Thi Sinh Anh" not in str(lb_toan) and "E2E Đề Toán" in str(title_toan),
+              f"title={title_toan!r} body={str(lb_toan)[:160]}")
+
+        # Chọn đề Lịch Sử (chưa có ai thi) -> trống, không dính bài khác
+        await ev(f"(() => {{ const s = document.getElementById('quizSelect'); s.value = '{e2e_quizzes['E2E Đề Lịch Sử']}'; s.dispatchEvent(new Event('change')); }})()")
+        ok = await wait_for("document.getElementById('leaderboardBody').innerText.indexOf('Chưa có kết quả') > -1", tries=20)
+        lb_su = await ev("document.getElementById('leaderboardBody').innerText")
+        check("chọn đề Lịch Sử chưa có bài nộp -> trống hoàn toàn",
+              ok and "Thi Sinh Anh" not in str(lb_su) and "Thi Sinh Toan" not in str(lb_su),
+              str(lb_su)[:160])
+
+        # Chọn lại '-- Chọn bộ đề --' -> quay về trạng thái chưa chọn
+        await ev("(() => { const s = document.getElementById('quizSelect'); s.value = ''; s.dispatchEvent(new Event('change')); })()")
+        ok = await wait_for("document.getElementById('leaderboardBody').innerText.indexOf('Chưa chọn bộ đề') > -1", tries=20)
+        check("bỏ chọn bộ đề -> xóa bảng xếp hạng cũ", ok)
+
         check("không có JS exception", not errors, errors)
         check("không có request lỗi >=400 (trừ 401 kiểm tra phiên /api/auth/me)", not bad, bad)
         await ws.close()
@@ -398,6 +493,6 @@ async def browser_flow(ctx):
 if __name__ == "__main__":
     ctx = setup()
     print("setup ok:", ctx)
-    code = asyncio.get_event_loop().run_until_complete(browser_flow(ctx))
+    code = asyncio.run(browser_flow(ctx))
     print("\n=== KẾT QUẢ:", "ALL PASS" if not fails else f"{len(fails)} FAIL: {fails}")
     sys.exit(1 if (fails or code) else 0)

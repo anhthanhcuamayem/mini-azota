@@ -18,8 +18,8 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import supabase_store as db
-import supabase_auth as auth
+from . import supabase_store as db
+from . import supabase_auth as auth
 
 SESSION_TTL_DAYS = 30
 MEMBER_ROLES = {"student", "class_monitor", "vice_class_monitor", "team_leader"}
