@@ -716,36 +716,120 @@ def replace_questions(exam_id, actor_id, questions):
 
 
 # ---------------------------------------------------------------- kho bộ đề (nhiều môn)
+_QUIZ_META_KEY = "__quiz_settings__"
+
+DEFAULT_QUIZ_SETTINGS = {
+    "draw_count": 0,           # 0 = dùng tất cả câu trong ngân hàng; >0 = rút ngẫu nhiên N câu mỗi lượt thi
+    "duration_minutes": 60,    # 1..300 phút
+    "shuffle_questions": True,
+    "shuffle_options": True,
+    "allow_review": True,
+    "show_leaderboard": True,
+    "is_active": True,
+}
+
+
+def _to_bool(val, default):
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    s = str(val).strip().lower()
+    if s in ("1", "true", "yes", "on"):
+        return True
+    if s in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
+def _to_int(val, default, lo, hi):
+    if val is None or val == "":
+        return default
+    try:
+        n = int(val)
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, n))
+
+
+def normalize_quiz_settings(raw=None):
+    src = raw if isinstance(raw, dict) else {}
+    return {
+        "draw_count": _to_int(src.get("draw_count"), DEFAULT_QUIZ_SETTINGS["draw_count"], 0, 200),
+        "duration_minutes": _to_int(src.get("duration_minutes"), DEFAULT_QUIZ_SETTINGS["duration_minutes"], 1, 300),
+        "shuffle_questions": _to_bool(src.get("shuffle_questions"), DEFAULT_QUIZ_SETTINGS["shuffle_questions"]),
+        "shuffle_options": _to_bool(src.get("shuffle_options"), DEFAULT_QUIZ_SETTINGS["shuffle_options"]),
+        "allow_review": _to_bool(src.get("allow_review"), DEFAULT_QUIZ_SETTINGS["allow_review"]),
+        "show_leaderboard": _to_bool(src.get("show_leaderboard"), DEFAULT_QUIZ_SETTINGS["show_leaderboard"]),
+        "is_active": _to_bool(src.get("is_active"), DEFAULT_QUIZ_SETTINGS["is_active"]),
+    }
+
+
+def _unpack_questions(raw_questions):
+    settings_raw = {}
+    real_qs = []
+    for item in (raw_questions or []):
+        if isinstance(item, dict) and _QUIZ_META_KEY in item:
+            if isinstance(item[_QUIZ_META_KEY], dict):
+                settings_raw.update(item[_QUIZ_META_KEY])
+        elif isinstance(item, dict):
+            real_qs.append(item)
+    return real_qs, normalize_quiz_settings(settings_raw)
+
+
+def _pack_questions(real_questions, settings):
+    clean_cfg = normalize_quiz_settings(settings)
+    clean_qs = [q for q in (real_questions or []) if isinstance(q, dict) and _QUIZ_META_KEY not in q]
+    if clean_cfg != DEFAULT_QUIZ_SETTINGS:
+        return [{_QUIZ_META_KEY: clean_cfg}, *clean_qs]
+    return clean_qs
+
+
+def _hydrate_quiz(row):
+    if not row:
+        return None
+    quiz = dict(row)
+    if "questions" in quiz:
+        real_qs, cfg = _unpack_questions(quiz.get("questions"))
+        quiz["questions"] = real_qs
+        quiz["settings"] = cfg
+    else:
+        quiz["settings"] = normalize_quiz_settings(None)
+    return quiz
+
+
 def create_quiz(title, subject="", mode="shared", questions=None,
-                source_text="", filename=""):
+                source_text="", filename="", settings=None):
     title = (title or "").strip()
     if not title or len(title) > 120:
         return None, "Tên bộ đề phải từ 1-120 ký tự."
     if mode not in ("shared", "random"):
         return None, "Chế độ không hợp lệ (shared hoặc random)."
+    cfg = normalize_quiz_settings(settings)
     quiz = {
         "id": uuid.uuid4().hex[:10],
         "title": title,
         "subject": (subject or "").strip()[:60],
         "mode": mode,
-        "questions": questions or [],
+        "questions": _pack_questions(questions or [], cfg),
         "source_text": source_text,
         "filename": filename,
         "created_at": _now(),
         "updated_at": None,
     }
     db.insert("quizzes", quiz)
-    return quiz, None
+    return _hydrate_quiz(quiz), None
 
 
 def get_quiz(quiz_id):
     if not quiz_id:
         return None
-    return db.select_one("quizzes", [("id", quiz_id)])
+    return _hydrate_quiz(db.select_one("quizzes", [("id", quiz_id)]))
 
 
-def list_quizzes():
-    return db.select("quizzes", order="created_at.asc")
+def list_quizzes(columns="*"):
+    rows = db.select("quizzes", columns=columns, order="created_at.desc")
+    return [_hydrate_quiz(r) for r in rows]
 
 
 def update_quiz(quiz_id, **fields):
@@ -755,11 +839,31 @@ def update_quiz(quiz_id, **fields):
     allowed = {k: v for k, v in fields.items()
                if k in ("title", "subject", "mode", "questions", "source_text",
                         "filename", "updated_at")}
-    if "questions" in allowed:
+    if "title" in allowed:
+        t = (allowed["title"] or "").strip()
+        if not t or len(t) > 120:
+            return None, "Tên bộ đề phải từ 1-120 ký tự."
+        allowed["title"] = t
+    if "subject" in allowed:
+        allowed["subject"] = (allowed["subject"] or "").strip()[:60]
+    if "mode" in allowed and allowed["mode"] not in ("shared", "random"):
+        return None, "Chế độ không hợp lệ (shared hoặc random)."
+
+    target_qs = allowed.get("questions", quiz.get("questions") or [])
+    if "settings" in fields and isinstance(fields["settings"], dict):
+        merged_cfg = normalize_quiz_settings({**(quiz.get("settings") or {}), **fields["settings"]})
+    else:
+        merged_cfg = normalize_quiz_settings(quiz.get("settings"))
+
+    if "questions" in allowed or "settings" in fields:
+        allowed["questions"] = _pack_questions(target_qs, merged_cfg)
         allowed["updated_at"] = _now()
+
     if allowed:
         db.update("quizzes", allowed, [("id", quiz_id)])
         quiz.update(allowed)
+        quiz["questions"] = [q for q in (target_qs or []) if isinstance(q, dict) and _QUIZ_META_KEY not in q]
+        quiz["settings"] = merged_cfg
     return quiz, None
 
 

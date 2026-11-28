@@ -7,36 +7,41 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="/style.css">
     <style>
         body {
-            max-width: 860px;
-            margin: 30px auto;
-            padding: 0 16px 60px;
+            max-width: 920px;
+            margin: 22px auto;
+            padding: 0 16px 64px;
             font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
             color: var(--text-main, #0f172a);
-            background: var(--bg-base, #f8fafc);
+            background-color: var(--bg-base, #f5f7ff);
+            background-image: radial-gradient(var(--bg-dot, rgba(99, 102, 241, 0.14)) 1.25px, transparent 1.25px);
+            background-size: 24px 24px;
+            display: block;
         }
         .admin-card {
-            background: var(--bg-card, #fff);
-            border: 1.5px solid var(--border-color, #e2e8f0);
-            border-radius: 20px;
-            padding: 26px;
-            margin-bottom: 20px;
-            box-shadow: 0 4px 16px -1px rgba(15, 23, 42, 0.06);
+            background: var(--bg-card, rgba(255,255,255,0.95));
+            backdrop-filter: blur(14px);
+            border: 1.5px solid var(--border-color, #dbe4ff);
+            border-radius: 26px;
+            padding: 28px;
+            margin-bottom: 22px;
+            box-shadow: 0 5px 0 var(--border-color, #dbe4ff), 0 16px 36px -8px rgba(79, 70, 229, 0.11);
             transition: var(--transition);
         }
         .admin-card h2 {
+            font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
             margin: 0 0 6px;
-            font-size: 1.18rem;
-            font-weight: 800;
+            font-size: 1.25rem;
+            font-weight: 900;
             display: flex;
             align-items: center;
             gap: 10px;
-            letter-spacing: -0.01em;
+            letter-spacing: -0.02em;
         }
         .admin-card h2 i {
             color: var(--primary, #4f46e5);
@@ -192,10 +197,12 @@
         .quiz-row .quiz-meta { flex: 1; min-width: 0; }
         .quiz-row .quiz-title { font-weight: 800; font-size: 0.98rem; }
         .quiz-row .quiz-sub { font-size: 0.82rem; color: var(--text-muted, #475569); margin-top: 4px; }
-        .quiz-badge { display: inline-block; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+        .quiz-badge { display: inline-block; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; margin-right: 4px; }
         .quiz-badge.subject { background: #eef2ff; color: #4338ca; }
+        .quiz-badge.info { background: #ecfeff; color: #0e7490; }
         .quiz-badge.random { background: #fef3c7; color: #b45309; }
-        .quiz-actions { display: flex; gap: 8px; flex-shrink: 0; }
+        .quiz-badge.off { background: #fee2e2; color: #b91c1c; }
+        .quiz-actions { display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
         .mini-btn {
             border: 1px solid var(--border-color, #e2e8f0);
             background: #fff;
@@ -215,18 +222,156 @@
             border-color: var(--primary, #4f46e5);
             color: var(--primary, #4f46e5);
         }
+        .mini-btn.primary-lite { border-color: #c7d2fe; background: #eef2ff; color: #4338ca; }
+        .mini-btn.primary-lite:hover:not(:disabled) { background: #e0e7ff; }
         .mini-btn.danger { color: #b91c1c; border-color: #fecaca; }
         .mini-btn.danger:hover:not(:disabled) { background: #fee2e2; }
         .mini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .adv-opts {
+            margin-top: 16px;
+            border: 1.5px solid var(--border-color, #e2e8f0);
+            border-radius: 14px;
+            padding: 12px 14px;
+            background: var(--bg-card-sub, #f8fafc);
+        }
+        .adv-opts summary {
+            cursor: pointer;
+            font-weight: 800;
+            font-size: 0.88rem;
+            color: var(--primary, #4f46e5);
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .adv-opts summary::-webkit-details-marker { display: none; }
+        .opts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 14px;
+            margin-top: 12px;
+        }
+        .preset-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+        }
+        .preset-chip {
+            border: 1px solid var(--border-color, #cbd5e1);
+            background: var(--bg-card, #fff);
+            color: inherit;
+            border-radius: 8px;
+            padding: 4px 10px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .preset-chip:hover {
+            border-color: var(--primary, #4f46e5);
+            color: var(--primary, #4f46e5);
+        }
+        .switch-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 8px 12px;
+            margin-top: 14px;
+        }
+        .switch-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color, #e2e8f0);
+            background: var(--bg-card, #fff);
+            font-size: 0.86rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .switch-item input {
+            width: 17px;
+            height: 17px;
+            accent-color: var(--primary, #4f46e5);
+            flex-shrink: 0;
+        }
+        .admin-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+        .admin-modal-backdrop.open { display: flex; }
+        .admin-modal {
+            background: var(--bg-card, #fff);
+            border: 1.5px solid var(--border-color, #e2e8f0);
+            border-radius: 20px;
+            width: 100%;
+            max-width: 620px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+        }
+        .admin-modal-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .admin-modal-head h3 {
+            margin: 0;
+            font-size: 1.12rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .modal-btn-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 18px;
+            flex-wrap: wrap;
+        }
+        .modal-btn-row .admin-btn { margin-top: 0; flex: 1; min-width: 160px; }
+        .regen-box {
+            margin-top: 18px;
+            padding: 14px;
+            border-radius: 14px;
+            background: var(--bg-card-sub, #f8fafc);
+            border: 1.5px dashed var(--border-color, #cbd5e1);
+        }
+        .hint-inline {
+            font-size: 0.82rem;
+            color: var(--text-muted, #475569);
+            margin-top: 6px;
+            line-height: 1.45;
+        }
+        .hint-warn {
+            color: #b45309;
+            font-weight: 700;
+        }
         html[data-theme="dark"] .mini-btn { background: var(--bg-card-sub, #1e293b); }
+        html[data-theme="dark"] .mini-btn.primary-lite { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; border-color: rgba(99, 102, 241, 0.4); }
         html[data-theme="dark"] .quiz-badge.subject { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
+        html[data-theme="dark"] .quiz-badge.info { background: rgba(6, 182, 212, 0.2); color: #67e8f9; }
         html[data-theme="dark"] .quiz-badge.random { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+        html[data-theme="dark"] .quiz-badge.off { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
         @media (max-width: 640px) {
             body { margin: 14px auto; padding: 0 12px 40px; }
             .admin-card { padding: 18px 14px; border-radius: 16px; }
+            .admin-modal { padding: 18px 14px; border-radius: 16px; }
             .top-links { flex-wrap: wrap; gap: 8px; }
             .quiz-row { flex-direction: column; align-items: stretch; gap: 10px; }
-            .quiz-actions { justify-content: flex-end; }
+            .quiz-actions { justify-content: flex-start; }
         }
     </style>
 </head>
@@ -242,20 +387,64 @@
 
         <form id="uploadForm">
             <label class="admin-label" for="quizTitle">Tên bộ đề (để trống sẽ lấy theo tên file)</label>
-            <input class="admin-input" id="quizTitle" type="text" placeholder="VD: Đề ôn tập Toán 12 - Chương 1" maxlength="120">
+            <input class="admin-input" id="quizTitle" type="text" placeholder="VD: Đề ôn tập Sinh 12 - Chương 1" maxlength="120">
 
             <label class="admin-label" for="quizSubject">Môn / chủ đề</label>
-            <input class="admin-input" id="quizSubject" type="text" placeholder="VD: Toán" maxlength="60">
+            <input class="admin-input" id="quizSubject" type="text" placeholder="VD: Sinh học" maxlength="60">
 
             <label class="admin-label" for="fileInput">File tài liệu (.pdf, .doc, .docx, .txt, .md - tối đa 5MB)</label>
             <input class="admin-input" type="file" id="fileInput" name="file" accept=".pdf,.doc,.docx,.txt,.md" required>
 
             <label class="admin-label" for="modeSelect">Chế độ đề</label>
             <select class="admin-select" id="modeSelect" name="mode">
-                <option value="random" selected>Đề ngẫu nhiên (Mặc định) - mỗi lượt thi AI tự động sinh bộ đề mới</option>
-                <option value="shared">Một đề chung - AI trích xuất hoặc sinh cố định 1 lần, mọi thí sinh thi cùng bộ đề</option>
+                <option value="shared" selected>Ngân hàng đề cố định (Chuẩn Azota - Mặc định): xử lý 1 lần lúc tải lên, vào thi tức thì</option>
+                <option value="random">AI sinh mới mỗi lượt thi: mỗi thí sinh chờ AI tạo bộ câu hỏi riêng (~30-60s)</option>
             </select>
-            <div class="mode-desc">Số câu hỏi được xác định tự động (giữ nguyên toàn bộ câu nếu file là đề có sẵn, hoặc 40 câu nếu là tài liệu lý thuyết).</div>
+            <div class="mode-desc">Mặc định giống Azota: tải đề lên tạo kho câu hỏi 1 lần, có thể chỉnh lại số câu rút mỗi lượt thi, thời gian làm bài và tùy chọn đảo câu bất kỳ lúc nào.</div>
+
+            <details class="adv-opts" id="uploadAdvOpts">
+                <summary>
+                    <span><i class="fa-solid fa-sliders"></i> Tùy chọn bài thi (số câu mỗi lượt, thời gian, đảo đề...)</span>
+                    <span id="uploadOptsPreview" style="font-weight:600; color: var(--text-muted, #475569); font-size:0.8rem;">Tất cả câu · 60 phút</span>
+                </summary>
+                <div class="opts-grid">
+                    <div>
+                        <label class="admin-label" for="upDrawCount" style="margin-top:4px;">Số câu mỗi lượt thi (0 = tất cả)</label>
+                        <input class="admin-input" id="upDrawCount" type="number" min="0" max="200" value="0">
+                        <div class="preset-row" data-target="upDrawCount">
+                            <button type="button" class="preset-chip" data-val="0">Tất cả</button>
+                            <button type="button" class="preset-chip" data-val="10">10 câu</button>
+                            <button type="button" class="preset-chip" data-val="15">15 câu</button>
+                            <button type="button" class="preset-chip" data-val="20">20 câu</button>
+                            <button type="button" class="preset-chip" data-val="30">30 câu</button>
+                            <button type="button" class="preset-chip" data-val="40">40 câu</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="admin-label" for="upDuration" style="margin-top:4px;">Thời gian làm bài (phút)</label>
+                        <input class="admin-input" id="upDuration" type="number" min="1" max="300" value="60">
+                        <div class="preset-row" data-target="upDuration">
+                            <button type="button" class="preset-chip" data-val="10">10p</button>
+                            <button type="button" class="preset-chip" data-val="15">15p</button>
+                            <button type="button" class="preset-chip" data-val="30">30p</button>
+                            <button type="button" class="preset-chip" data-val="45">45p</button>
+                            <button type="button" class="preset-chip" data-val="60">60p</button>
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top:12px;">
+                    <label class="admin-label" for="upBankCount" style="margin-top:4px;">Số câu tạo vào ngân hàng đề (0 = tự động, tối đa 200)</label>
+                    <input class="admin-input" id="upBankCount" type="number" min="0" max="200" value="0">
+                    <div class="hint-inline">VD: Tạo ngân hàng 40 hoặc 60 câu, rồi đặt "Số câu mỗi lượt thi = 10" để mỗi học sinh thi 10 câu ngẫu nhiên khác nhau từ kho.</div>
+                </div>
+                <div class="switch-list">
+                    <label class="switch-item"><input type="checkbox" id="upShuffleQ" checked> Đảo thứ tự câu hỏi</label>
+                    <label class="switch-item"><input type="checkbox" id="upShuffleO" checked> Đảo đáp án A/B/C/D</label>
+                    <label class="switch-item"><input type="checkbox" id="upAllowReview" checked> Cho xem đáp án &amp; giải thích</label>
+                    <label class="switch-item"><input type="checkbox" id="upShowLeaderboard" checked> Hiện trên bảng vinh danh</label>
+                    <label class="switch-item"><input type="checkbox" id="upIsActive" checked> Mở cho học sinh thi ngay</label>
+                </div>
+            </details>
 
             <div id="adminKeyWrap" style="display:none;">
                 <label class="admin-label" for="adminKey">Admin key</label>
@@ -276,12 +465,107 @@
         <div class="admin-msg" id="listMsg"></div>
     </div>
 
+    <!-- Modal Cài đặt từng bộ đề -->
+    <div class="admin-modal-backdrop" id="quizSettingsBackdrop" aria-hidden="true">
+        <div class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+            <div class="admin-modal-head">
+                <h3 id="editModalTitle"><i class="fa-solid fa-sliders"></i> Cài đặt bộ đề</h3>
+                <button type="button" class="mini-btn" id="closeEditModalBtn"><i class="fa-solid fa-xmark"></i> Đóng</button>
+            </div>
+            <form id="editQuizForm">
+                <input type="hidden" id="editQuizId">
+                <div class="opts-grid" style="margin-top:4px;">
+                    <div>
+                        <label class="admin-label" for="editTitle" style="margin-top:6px;">Tên bộ đề</label>
+                        <input class="admin-input" id="editTitle" type="text" maxlength="120" required>
+                    </div>
+                    <div>
+                        <label class="admin-label" for="editSubject" style="margin-top:6px;">Môn / chủ đề</label>
+                        <input class="admin-input" id="editSubject" type="text" maxlength="60">
+                    </div>
+                </div>
+
+                <label class="admin-label" for="editMode">Chế độ đề</label>
+                <select class="admin-select" id="editMode">
+                    <option value="shared">Ngân hàng đề cố định (vào thi tức thì, rút &amp; đảo từ kho)</option>
+                    <option value="random">AI sinh mới mỗi lượt thi (~30-60s/lượt)</option>
+                </select>
+
+                <div class="opts-grid">
+                    <div>
+                        <label class="admin-label" for="editDrawCount" style="margin-top:4px;">Số câu kiểm tra mỗi lượt (0 = tất cả)</label>
+                        <input class="admin-input" id="editDrawCount" type="number" min="0" max="200" value="0">
+                        <div class="preset-row" data-target="editDrawCount">
+                            <button type="button" class="preset-chip" data-val="0">Tất cả</button>
+                            <button type="button" class="preset-chip" data-val="5">5</button>
+                            <button type="button" class="preset-chip" data-val="10">10</button>
+                            <button type="button" class="preset-chip" data-val="15">15</button>
+                            <button type="button" class="preset-chip" data-val="20">20</button>
+                            <button type="button" class="preset-chip" data-val="30">30</button>
+                            <button type="button" class="preset-chip" data-val="40">40</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="admin-label" for="editDuration" style="margin-top:4px;">Thời gian làm bài (phút)</label>
+                        <input class="admin-input" id="editDuration" type="number" min="1" max="300" value="60">
+                        <div class="preset-row" data-target="editDuration">
+                            <button type="button" class="preset-chip" data-val="10">10p</button>
+                            <button type="button" class="preset-chip" data-val="15">15p</button>
+                            <button type="button" class="preset-chip" data-val="30">30p</button>
+                            <button type="button" class="preset-chip" data-val="45">45p</button>
+                            <button type="button" class="preset-chip" data-val="60">60p</button>
+                            <button type="button" class="preset-chip" data-val="90">90p</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="hint-inline" id="editDrawHint"></div>
+
+                <div class="switch-list">
+                    <label class="switch-item"><input type="checkbox" id="editShuffleQ"> Đảo thứ tự câu hỏi mỗi lượt</label>
+                    <label class="switch-item"><input type="checkbox" id="editShuffleO"> Đảo đáp án A/B/C/D</label>
+                    <label class="switch-item"><input type="checkbox" id="editAllowReview"> Cho xem đáp án &amp; giải thích sau nộp</label>
+                    <label class="switch-item"><input type="checkbox" id="editShowLeaderboard"> Hiển thị trên bảng vinh danh</label>
+                    <label class="switch-item"><input type="checkbox" id="editIsActive"> Mở cho học sinh vào thi</label>
+                </div>
+
+                <div class="modal-btn-row">
+                    <button type="submit" class="admin-btn" id="saveEditBtn"><i class="fa-solid fa-floppy-disk"></i> Lưu cài đặt ngay</button>
+                    <button type="button" class="admin-btn secondary" id="cancelEditBtn">Hủy</button>
+                </div>
+                <div class="admin-msg" id="editMsg"></div>
+            </form>
+
+            <div class="regen-box" id="editRegenBox">
+                <label class="admin-label" for="editBankCount" style="margin-top:0;">Sinh lại / đổi số câu trong ngân hàng đề (dùng AI)</label>
+                <div class="hint-inline" style="margin-top:0; margin-bottom:8px;">Chỉ dùng khi muốn thay đổi tập câu hỏi gốc từ tài liệu nguồn. Đổi số câu rút mỗi lượt ở trên không cần bấm nút này.</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input class="admin-input" id="editBankCount" type="number" min="0" max="200" value="0" style="width:120px;">
+                    <button type="button" class="mini-btn" id="regenModalBtn"><i class="fa-solid fa-rotate"></i> Sinh lại ngân hàng câu</button>
+                </div>
+                <div class="preset-row" data-target="editBankCount">
+                    <button type="button" class="preset-chip" data-val="0">Tự động</button>
+                    <button type="button" class="preset-chip" data-val="20">20 câu</button>
+                    <button type="button" class="preset-chip" data-val="40">40 câu</button>
+                    <button type="button" class="preset-chip" data-val="60">60 câu</button>
+                    <button type="button" class="preset-chip" data-val="80">80 câu</button>
+                    <button type="button" class="preset-chip" data-val="100">100 câu</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         const uploadForm = document.getElementById('uploadForm');
         const uploadBtn = document.getElementById('uploadBtn');
         const uploadMsg = document.getElementById('uploadMsg');
         const listMsg = document.getElementById('listMsg');
         const adminKeyWrap = document.getElementById('adminKeyWrap');
+        const editBackdrop = document.getElementById('quizSettingsBackdrop');
+        const editForm = document.getElementById('editQuizForm');
+        const editMsg = document.getElementById('editMsg');
+        const saveEditBtn = document.getElementById('saveEditBtn');
+        const regenModalBtn = document.getElementById('regenModalBtn');
+        let lastQuizzes = [];
 
         function showMsg(el, text, ok) {
             el.className = 'admin-msg ' + (ok ? 'ok' : 'err');
@@ -298,44 +582,216 @@
             if (!iso) return '—';
             try { return new Date(iso).toLocaleString('vi-VN'); } catch (e) { return iso; }
         }
+        function keyHeaders(extra) {
+            const k = key();
+            return Object.assign({}, k ? { 'x-admin-key': k } : {}, extra || {});
+        }
+
+        function updateUploadPreview() {
+            const d = parseInt(document.getElementById('upDrawCount').value || '0', 10) || 0;
+            const m = parseInt(document.getElementById('upDuration').value || '60', 10) || 60;
+            const preview = document.getElementById('uploadOptsPreview');
+            if (preview) preview.textContent = `${d > 0 ? d + ' câu/lượt' : 'Tất cả câu'} · ${m} phút`;
+        }
+        ['upDrawCount', 'upDuration'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('input', updateUploadPreview);
+        });
+
+        function updateEditDrawHint() {
+            const qid = document.getElementById('editQuizId').value;
+            const quiz = lastQuizzes.find(x => x.id === qid);
+            const hint = document.getElementById('editDrawHint');
+            if (!quiz || !hint) return;
+            const bank = quiz.bank_count != null ? quiz.bank_count : (quiz.question_count || 0);
+            const draw = parseInt(document.getElementById('editDrawCount').value || '0', 10) || 0;
+            const mode = document.getElementById('editMode').value;
+            if (mode === 'random') {
+                hint.className = 'hint-inline';
+                hint.textContent = draw > 0
+                    ? `Mỗi lượt thi AI sẽ sinh mới ${draw} câu từ tài liệu.`
+                    : 'Mỗi lượt thi AI sẽ tự động sinh/trích đề từ tài liệu.';
+                return;
+            }
+            if (draw === 0) {
+                hint.className = 'hint-inline';
+                hint.textContent = `Ngân hàng đề hiện có ${bank} câu. Khi để 0, học sinh làm toàn bộ ${bank} câu mỗi lượt.`;
+            } else if (draw > bank) {
+                hint.className = 'hint-inline hint-warn';
+                hint.textContent = `Ngân hàng hiện mới có ${bank} câu nên mỗi lượt tối đa rút được ${bank} câu. Muốn rút ${draw} câu, hãy "Sinh lại ngân hàng câu" với số câu >= ${draw} bên dưới.`;
+            } else {
+                hint.className = 'hint-inline';
+                hint.textContent = `Ngân hàng đề hiện có ${bank} câu. Mỗi thí sinh vào thi sẽ được rút ngẫu nhiên ${draw}/${bank} câu (tức thì, không gọi AI lại).`;
+            }
+        }
+        ['editDrawCount', 'editMode'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('input', updateEditDrawHint);
+                el.addEventListener('change', updateEditDrawHint);
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            const chip = e.target.closest('.preset-chip[data-val]');
+            if (!chip) return;
+            const wrap = chip.closest('[data-target]');
+            const targetId = wrap ? wrap.getAttribute('data-target') : '';
+            const input = targetId ? document.getElementById(targetId) : null;
+            if (input) {
+                input.value = chip.getAttribute('data-val');
+                input.dispatchEvent(new Event('input'));
+            }
+        });
+
+        function openEditModal(quizId) {
+            const q = lastQuizzes.find(item => item.id === quizId);
+            if (!q) return;
+            document.getElementById('editQuizId').value = q.id;
+            document.getElementById('editTitle').value = q.title || '';
+            document.getElementById('editSubject').value = q.subject || '';
+            document.getElementById('editMode').value = q.mode || 'shared';
+            document.getElementById('editDrawCount').value = q.draw_count != null ? q.draw_count : 0;
+            document.getElementById('editDuration').value = q.duration_minutes != null ? q.duration_minutes : 60;
+            document.getElementById('editShuffleQ').checked = q.shuffle_questions !== false;
+            document.getElementById('editShuffleO').checked = q.shuffle_options !== false;
+            document.getElementById('editAllowReview').checked = q.allow_review !== false;
+            document.getElementById('editShowLeaderboard').checked = q.show_leaderboard !== false;
+            document.getElementById('editIsActive').checked = q.is_active !== false;
+            document.getElementById('editBankCount').value = q.bank_count || 0;
+            document.getElementById('editRegenBox').style.display = (q.source_chars || 0) > 0 ? 'block' : 'none';
+            editMsg.className = 'admin-msg';
+            editMsg.textContent = '';
+            updateEditDrawHint();
+            editBackdrop.classList.add('open');
+            editBackdrop.setAttribute('aria-hidden', 'false');
+        }
+
+        function closeEditModal() {
+            editBackdrop.classList.remove('open');
+            editBackdrop.setAttribute('aria-hidden', 'true');
+        }
+        document.getElementById('closeEditModalBtn').addEventListener('click', closeEditModal);
+        document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
+        editBackdrop.addEventListener('click', (e) => {
+            if (e.target === editBackdrop) closeEditModal();
+        });
 
         function renderQuizzes(quizzes) {
+            lastQuizzes = quizzes || [];
             const box = document.getElementById('quizList');
-            if (!quizzes || !quizzes.length) {
+            if (!lastQuizzes.length) {
                 box.innerHTML = '<p class="hint" style="margin-top:14px;">Kho bộ đề đang trống. Hãy tạo bộ đề đầu tiên.</p>';
                 return;
             }
-            box.innerHTML = quizzes.map(q => {
+            box.innerHTML = lastQuizzes.map(q => {
                 const badges = [];
                 if (q.subject) badges.push(`<span class="quiz-badge subject">${esc(q.subject)}</span>`);
-                if (q.mode === 'random') badges.push('<span class="quiz-badge random">Sinh mỗi lượt</span>');
+                const bankCount = q.bank_count != null ? q.bank_count : (q.question_count || 0);
+                const effCount = q.question_count || 0;
+                const dur = q.duration_minutes || 60;
+                if (q.mode === 'random') {
+                    badges.push(`<span class="quiz-badge random">${q.draw_count > 0 ? ('Ngẫu nhiên ' + q.draw_count + ' câu') : 'Sinh mỗi lượt'}</span>`);
+                } else if (q.draw_count > 0 && bankCount > 0) {
+                    badges.push(`<span class="quiz-badge info">Rút ${effCount}/${bankCount} câu</span>`);
+                }
+                badges.push(`<span class="quiz-badge info">${dur} phút</span>`);
+                if (q.shuffle_questions === false || q.shuffle_options === false) {
+                    badges.push('<span class="quiz-badge">Giữ thứ tự</span>');
+                }
+                if (q.allow_review === false) badges.push('<span class="quiz-badge">Ẩn đáp án</span>');
+                if (q.show_leaderboard === false) badges.push('<span class="quiz-badge">Ẩn BXH</span>');
+                if (q.is_active === false) badges.push('<span class="quiz-badge off">Đang tạm đóng</span>');
+
                 return `
                     <div class="quiz-row">
                         <div class="quiz-meta">
                             <div class="quiz-title">${esc(q.title)} ${badges.join(' ')}</div>
-                            <div class="quiz-sub">${q.question_count} câu &middot; ${q.filename ? esc(q.filename) : 'không có file'} &middot; tạo ${esc(fmtDate(q.created_at))}</div>
+                            <div class="quiz-sub">${q.mode === 'random' ? 'Kho AI ngẫu nhiên' : (bankCount + ' câu trong kho')} &middot; ${q.filename ? esc(q.filename) : 'không có file'} &middot; tạo ${esc(fmtDate(q.created_at))}</div>
                         </div>
                         <div class="quiz-actions">
-                            ${q.mode === 'shared' ? `<button class="mini-btn" data-regen="${esc(q.id)}">Sinh lại</button>` : ''}
+                            <button class="mini-btn primary-lite" data-edit="${esc(q.id)}"><i class="fa-solid fa-sliders"></i> Cài đặt</button>
+                            <button class="mini-btn" data-regen="${esc(q.id)}">${q.mode === 'random' ? 'Tạo đề cố định' : 'Sinh lại'}</button>
                             <button class="mini-btn danger" data-del="${esc(q.id)}" data-title="${esc(q.title)}">Xóa</button>
                         </div>
                     </div>`;
             }).join('');
         }
 
-        function keyHeaders() {
-            const k = key();
-            return k ? { 'x-admin-key': k } : {};
-        }
+        editForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const qid = document.getElementById('editQuizId').value;
+            if (!qid) return;
+            saveEditBtn.disabled = true;
+            const payload = {
+                title: document.getElementById('editTitle').value.trim(),
+                subject: document.getElementById('editSubject').value.trim(),
+                mode: document.getElementById('editMode').value,
+                draw_count: parseInt(document.getElementById('editDrawCount').value || '0', 10) || 0,
+                duration_minutes: parseInt(document.getElementById('editDuration').value || '60', 10) || 60,
+                shuffle_questions: document.getElementById('editShuffleQ').checked,
+                shuffle_options: document.getElementById('editShuffleO').checked,
+                allow_review: document.getElementById('editAllowReview').checked,
+                show_leaderboard: document.getElementById('editShowLeaderboard').checked,
+                is_active: document.getElementById('editIsActive').checked,
+            };
+            try {
+                const res = await fetch('/admin/quizzes/' + encodeURIComponent(qid), {
+                    method: 'PATCH',
+                    headers: keyHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify(payload),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    const updated = data.quiz || {};
+                    showMsg(listMsg, `Đã lưu cài đặt "${updated.title || payload.title}" (${updated.question_count} câu/lượt · ${updated.duration_minutes} phút).`, true);
+                    closeEditModal();
+                    loadStatus();
+                } else {
+                    showMsg(editMsg, data.error || ('Lỗi ' + res.status), false);
+                }
+            } catch (err) {
+                showMsg(editMsg, 'Lỗi kết nối: ' + err.message, false);
+            } finally {
+                saveEditBtn.disabled = false;
+            }
+        });
+
+        regenModalBtn.addEventListener('click', async () => {
+            const qid = document.getElementById('editQuizId').value;
+            if (!qid) return;
+            const cnt = parseInt(document.getElementById('editBankCount').value || '0', 10) || 0;
+            regenModalBtn.disabled = true;
+            showMsg(editMsg, 'Đang sinh lại ngân hàng câu hỏi bằng AI... (có thể mất 10-60s)', true);
+            const fd = new FormData();
+            fd.append('quiz_id', qid);
+            fd.append('question_count', String(cnt));
+            try {
+                const res = await fetch('/admin/generate', { method: 'POST', headers: keyHeaders(), body: fd });
+                const data = await res.json().catch(() => ({}));
+                showMsg(editMsg, res.ok ? `Đã cập nhật ngân hàng lên ${data.questions} câu hỏi.` : (data.error || ('Lỗi ' + res.status)), res.ok);
+                if (res.ok) await loadStatus();
+                updateEditDrawHint();
+            } catch (err) {
+                showMsg(editMsg, 'Lỗi kết nối: ' + err.message, false);
+            } finally {
+                regenModalBtn.disabled = false;
+            }
+        });
 
         document.getElementById('quizList').addEventListener('click', async (e) => {
+            const editBtn = e.target.closest('[data-edit]');
             const regenBtn = e.target.closest('[data-regen]');
             const delBtn = e.target.closest('[data-del]');
+            if (editBtn) {
+                openEditModal(editBtn.getAttribute('data-edit'));
+                return;
+            }
             const regenId = regenBtn ? regenBtn.getAttribute('data-regen') : null;
             const delId = delBtn ? delBtn.getAttribute('data-del') : null;
             if (regenId) {
                 regenBtn.disabled = true;
-                showMsg(listMsg, 'Đang sinh lại bộ đề... (30-60s)', true);
+                showMsg(listMsg, 'Đang sinh lại bộ đề... (10-60s)', true);
                 const fd = new FormData();
                 fd.append('quiz_id', regenId);
                 try {
@@ -362,12 +818,12 @@
                 const s = await res.json();
                 if (adminKeyWrap) adminKeyWrap.style.display = s.admin_protected ? 'block' : 'none';
                 const quizzes = s.quizzes || [];
-                const totalQuestions = quizzes.reduce((sum, q) => sum + (q.question_count || 0), 0);
+                const totalQuestions = quizzes.reduce((sum, q) => sum + (q.bank_count != null ? q.bank_count : (q.question_count || 0)), 0);
                 const cells = [
                     ['AI', s.ai_configured ? '<span class="badge-ok">Đã cấu hình</span>' : '<span class="badge-warn">Chưa cấu hình</span>'],
                     ['Model', esc(s.ai_model)],
                     ['Số bộ đề', quizzes.length],
-                    ['Tổng câu hỏi', totalQuestions],
+                    ['Tổng câu trong kho', totalQuestions],
                 ];
                 document.getElementById('statusGrid').innerHTML = cells
                     .map(([k, v]) => `<div class="status-item"><b>${k}</b>${v}</div>`).join('');
@@ -387,6 +843,14 @@
             fd.append('title', document.getElementById('quizTitle').value);
             fd.append('subject', document.getElementById('quizSubject').value);
             fd.append('mode', document.getElementById('modeSelect').value);
+            fd.append('question_count', document.getElementById('upBankCount').value || '0');
+            fd.append('draw_count', document.getElementById('upDrawCount').value || '0');
+            fd.append('duration_minutes', document.getElementById('upDuration').value || '60');
+            fd.append('shuffle_questions', document.getElementById('upShuffleQ').checked ? 'true' : 'false');
+            fd.append('shuffle_options', document.getElementById('upShuffleO').checked ? 'true' : 'false');
+            fd.append('allow_review', document.getElementById('upAllowReview').checked ? 'true' : 'false');
+            fd.append('show_leaderboard', document.getElementById('upShowLeaderboard').checked ? 'true' : 'false');
+            fd.append('is_active', document.getElementById('upIsActive').checked ? 'true' : 'false');
             uploadBtn.disabled = true;
             uploadBtn.textContent = 'Đang xử lý... AI đang đọc tài liệu & tạo câu hỏi (đừng đóng trang)';
             uploadMsg.className = 'admin-msg';
@@ -394,10 +858,12 @@
                 const res = await fetch('/admin/upload', { method: 'POST', headers: keyHeaders(), body: fd });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
+                    const eff = data.question_count != null ? data.question_count : data.questions;
                     showMsg(uploadMsg, data.questions > 0
-                        ? `Đã tạo bộ đề "${data.title}" (${data.questions} câu). Học sinh vào / để chọn và làm.`
+                        ? `Đã tạo bộ đề "${data.title}" (kho ${data.questions} câu · thi ${eff} câu/lượt). Học sinh vào / để chọn và làm.`
                         : `Đã tạo bộ đề "${data.title}" (chế độ đề ngẫu nhiên - mỗi lượt thi AI sẽ sinh đề mới).`, true);
                     uploadForm.reset();
+                    updateUploadPreview();
                 } else {
                     showMsg(uploadMsg, data.error || ('Lỗi ' + res.status), false);
                 }

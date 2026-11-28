@@ -8,7 +8,7 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&family=Playfair+Display:ital,wght@0,700;1,600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Canvas Confetti -->
@@ -20,7 +20,8 @@
 </head>
 <body>
 
-<!-- Interactive Particle & Fire Ember Canvas -->
+<!-- Ambient Aurora & Interactive Particle Canvas -->
+<div class="ambient-aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 <canvas id="particleCanvas"></canvas>
 
 <div class="main-container">
@@ -70,71 +71,99 @@
         </div>
     </nav>
 
-    <!-- Login / Welcome Hero Card -->
+    <!-- Login / Bento Study Studio Hero -->
     <div class="card login-hero" id="loginCard">
-        <div class="hero-badge">
-            <i class="fa-solid fa-award"></i> HỆ THỐNG KHẢO SÁT & ĐÁNH GIÁ NĂNG LỰC
-        </div>
-        <h2 class="hero-title" id="homeHeroTitle">Phòng Thi Trắc Nghiệm Trực Tuyến</h2>
-        <p class="hero-subtitle" id="homeHeroSubtitle">Chọn bộ đề thi để bắt đầu làm bài và đánh giá năng lực</p>
+        <div class="lobby-bento">
+            <!-- Left Bento Column: Showcase + Quick Subject Cards + Perks -->
+            <div class="lobby-showcase">
+                <div class="hero-badge">
+                    <span class="badge-dot" aria-hidden="true"></span> PHÒNG THI THÔNG MINH · STUDY STUDIO 2026
+                </div>
+                <h2 class="hero-title" id="homeHeroTitle">Chinh Phục Mọi Kỳ Thi <span class="hero-title-accent">Trắc Nghiệm</span></h2>
+                <p class="hero-subtitle" id="homeHeroSubtitle">Chọn bộ đề thi để bắt đầu làm bài, bấm giờ thông minh và xem bảng vinh danh theo từng môn</p>
 
-        <!-- Feature Badges -->
-        <div class="feature-badges-grid">
-            <div class="feature-pill">
-                <i class="fa-solid fa-bolt" style="color: #f59e0b;"></i>
-                <span>Tốc Độ Cao</span>
+                <div class="quick-quiz-section-label" id="quickQuizHeader">
+                    <span><i class="fa-solid fa-layer-group" style="color:var(--primary);"></i> Đề kiểm tra mới nhất</span>
+                    <span id="quickQuizCountLabel">Đang tải...</span>
+                </div>
+                <div class="quiz-quick-grid" id="quizQuickCards" aria-label="4 bài kiểm tra tải lên gần nhất"></div>
+
+                <!-- Feature Badges -->
+                <div class="feature-badges-grid">
+                    <div class="feature-pill">
+                        <div class="feature-pill-icon"><i class="fa-solid fa-bolt" style="color: #f59e0b;"></i></div>
+                        <span>Tốc Độ Cao</span>
+                    </div>
+                    <div class="feature-pill">
+                        <div class="feature-pill-icon"><i class="fa-solid fa-shield-halved" style="color: #10b981;"></i></div>
+                        <span>Chống Gian Lận</span>
+                    </div>
+                    <div class="feature-pill">
+                        <div class="feature-pill-icon"><i class="fa-solid fa-brain" style="color: #8b5cf6;"></i></div>
+                        <span>Giải Thích AI</span>
+                    </div>
+                    <div class="feature-pill">
+                        <div class="feature-pill-icon"><i class="fa-solid fa-trophy" style="color: #ec4899;"></i></div>
+                        <span>Bảng Vinh Danh</span>
+                    </div>
+                </div>
+
+                <div class="exam-notice-box">
+                    <strong><i class="fa-solid fa-keyboard"></i> Phím tắt &amp; Mẹo làm bài nhanh:</strong>
+                    Dùng <code>A/B/C/D</code> hoặc <code>1-4</code> để chọn đáp án, <code>←/→</code> chuyển câu, <code>F</code> gắn cờ, tích hợp <strong>Gạch bỏ loại trừ</strong> &amp; <strong>Chia đôi bài đọc</strong>.
+                </div>
             </div>
-            <div class="feature-pill">
-                <i class="fa-solid fa-shield-halved" style="color: #10b981;"></i>
-                <span>Chống Gian Lận</span>
+
+            <!-- Right Bento Column: Tactile Smart Exam Pass -->
+            <div class="lobby-pass-card">
+                <div class="pass-head">
+                    <div class="pass-head-title">
+                        <i class="fa-solid fa-ticket"></i>
+                        <span>Thẻ Vào Phòng Thi</span>
+                    </div>
+                    <span class="pass-status-pill" id="passStatusBadge">Sẵn sàng</span>
+                </div>
+
+                <div class="exam-spec-strip" id="selectedSpecStrip">
+                    <div class="exam-spec-box"><b>Số câu</b><span id="specCount">--</span></div>
+                    <div class="exam-spec-box"><b>Thời gian</b><span id="specDuration">60p</span></div>
+                    <div class="exam-spec-box"><b>Kiểu đề</b><span id="specMode">Azota</span></div>
+                </div>
+
+                <!-- Chọn bộ đề -->
+                <div class="input-group" id="quizSelectGroup">
+                    <label class="input-label" for="quizSelect">Chọn bộ đề muốn làm:</label>
+                    <div class="input-wrapper">
+                        <select id="quizSelect" class="quiz-select" aria-describedby="quizSelectHint">
+                            <option value="">Đang tải danh sách bộ đề...</option>
+                        </select>
+                        <i class="fa-solid fa-list-check input-icon"></i>
+                    </div>
+                    <p class="input-hint" id="quizSelectHint"><i class="fa-solid fa-circle-info"></i> Chọn bộ đề để xem đúng số câu và thời lượng trước khi bắt đầu.</p>
+                </div>
+
+                <!-- Input Form -->
+                <div class="input-group">
+                    <label class="input-label" for="fullname">Họ và tên thí sinh:</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="fullname" placeholder="Nhập họ và tên đầy đủ..." maxlength="50" autocomplete="name">
+                        <i class="fa-solid fa-user-graduate input-icon"></i>
+                    </div>
+                </div>
+
+                <button class="btn-primary-fire" id="startExamBtn" style="margin-top: 10px;" aria-describedby="startExamHint">
+                    <span>VÀO PHÒNG THI & BẮT ĐẦU</span>
+                    <i class="fa-solid fa-bolt-lightning"></i>
+                </button>
+                <p class="start-exam-hint" id="startExamHint"><i class="fa-solid fa-shield-heart"></i> Bài làm được tự động lưu khi bạn chuyển câu.</p>
+
+                <div id="loginError" class="error-msg" role="alert" aria-live="polite"></div>
+
+                <div class="portal-inline-cta">
+                    Học sinh / giáo viên có tài khoản?
+                    <a href="/portal" data-open-portal>Mở cổng lớp học →</a>
+                </div>
             </div>
-            <div class="feature-pill">
-                <i class="fa-solid fa-brain" style="color: #8b5cf6;"></i>
-                <span>Phân Tích AI</span>
-            </div>
-            <div class="feature-pill">
-                <i class="fa-solid fa-trophy" style="color: #ec4899;"></i>
-                <span>Bảng Vinh Danh</span>
-            </div>
-        </div>
-
-        <!-- Chọn bộ đề -->
-        <div class="input-group" id="quizSelectGroup">
-            <label class="input-label" for="quizSelect">Chọn bộ đề muốn làm:</label>
-            <div class="input-wrapper">
-                <select id="quizSelect" class="quiz-select" aria-describedby="quizSelectHint">
-                    <option value="">Đang tải danh sách bộ đề...</option>
-                </select>
-                <i class="fa-solid fa-list-check input-icon"></i>
-            </div>
-            <p class="input-hint" id="quizSelectHint"><i class="fa-solid fa-circle-info"></i> Chọn bộ đề để xem đúng số câu và thời lượng trước khi bắt đầu.</p>
-        </div>
-
-        <!-- Input Form -->
-        <div class="input-group">
-            <label class="input-label" for="fullname">Họ và tên thí sinh:</label>
-            <div class="input-wrapper">
-                <input type="text" id="fullname" placeholder="Nhập họ và tên đầy đủ..." maxlength="50" autocomplete="name">
-                <i class="fa-solid fa-user-graduate input-icon"></i>
-            </div>
-        </div>
-
-        <button class="btn-primary-fire" id="startExamBtn" style="margin-top: 24px;" aria-describedby="startExamHint">
-            <span>VÀO PHÒNG THI & BẮT ĐẦU</span>
-            <i class="fa-solid fa-bolt-lightning"></i>
-        </button>
-        <p class="start-exam-hint" id="startExamHint"><i class="fa-solid fa-shield-heart"></i> Bài làm được tự động lưu khi bạn chuyển câu.</p>
-
-        <div id="loginError" class="error-msg" role="alert" aria-live="polite"></div>
-
-        <p class="hero-subtitle" style="margin-top:14px;font-size:.92rem">
-            Học sinh / giáo viên có tài khoản?
-            <a href="/portal" data-open-portal style="font-weight:800">Mở cổng lớp học ngay tại đây →</a>
-        </p>
-
-        <div class="exam-notice-box">
-            <strong><i class="fa-solid fa-circle-exclamation"></i> Quy chế & Tiện ích phòng thi:</strong>
-            Thí sinh có thể sử dụng phím tắt <code>A/B/C/D</code> hoặc <code>1/2/3/4</code> để chọn nhanh, <code>←/→</code> để chuyển câu, <code>F</code> để gắn cờ. Tích hợp tính năng <strong>Gạch bỏ đáp án loại trừ</strong> và <strong>Chế độ chia đôi màn hình Đọc hiểu</strong>.
         </div>
     </div>
 
@@ -613,6 +642,8 @@
     let authenticatedUser = null;
     let currentExamTitle = "";
     let currentExamSubject = "";
+    let allowReviewAfterSubmit = true;
+    let loadedQuizzes = [];
 
     function setHeaderExamTitle(title, subject) {
         currentExamTitle = (title || "").trim();
@@ -938,7 +969,8 @@
             startTimeISO,
             examDurationMin,
             currentQuestions,
-            currentStreak
+            currentStreak,
+            allowReviewAfterSubmit
         };
         localStorage.setItem('olympiaExamState', JSON.stringify(state));
     }
@@ -1471,6 +1503,7 @@
                 sessionId = data.session_id;
                 startTimeISO = data.start_time;
                 examDurationMin = data.duration_minutes || 60;
+                allowReviewAfterSubmit = data.allow_review !== false;
                 timeLeftSeconds = computeTimeLeft();
 
                 if (timeLeftSeconds <= 0) {
@@ -1485,8 +1518,10 @@
                 currentExamSubject = data.subject || "";
                 if (!currentExamTitle && !EXAM_ID) {
                     const sel = document.getElementById('quizSelect');
-                    if (sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex].value) {
-                        currentExamTitle = sel.options[sel.selectedIndex].text.replace(/\s*\(\d+\s*câu\)$/, '');
+                    const picked = sel ? loadedQuizzes.find(q => q.id === sel.value) : null;
+                    if (picked && picked.title) currentExamTitle = picked.title;
+                    else if (sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex].value) {
+                        currentExamTitle = sel.options[sel.selectedIndex].text.replace(/\s*\([^)]+\)$/, '');
                     }
                 }
                 setHeaderExamTitle(currentExamTitle, currentExamSubject);
@@ -1642,7 +1677,7 @@
         const scoreStr = data.score || "0/40";
         const parts = scoreStr.split('/');
         const num = parseInt(parts[0], 10) || 0;
-        const total = parseInt(parts[1], 10) || 40;
+        const total = parseInt(parts[1], 10) || data.total_questions || 40;
         const grade10 = ((num / total) * 10).toFixed(2);
         const accuracy = Math.round((num / total) * 100);
 
@@ -1655,11 +1690,11 @@
         const avgSpeed = total > 0 && durSec > 0 ? Math.round(durSec / total) : 0;
         document.getElementById('resAvgSpeed').innerText = `${avgSpeed}s`;
 
-        // Real result breakdown from submission details
+        // Real result breakdown from submission details or server counts
         const details = data.details || [];
-        let correctCount = num;
-        let skippedCount = 0;
-        let wrongCount = Math.max(0, total - num);
+        let correctCount = data.correct_count != null ? data.correct_count : num;
+        let skippedCount = data.skipped_count != null ? data.skipped_count : 0;
+        let wrongCount = data.wrong_count != null ? data.wrong_count : Math.max(0, total - correctCount - skippedCount);
         if (details.length) {
             correctCount = details.filter(d => d.isCorrect).length;
             skippedCount = details.filter(d => !d.userAnswer).length;
@@ -1673,6 +1708,10 @@
         document.getElementById('statWrongBar').style.width = `${wPct}%`;
         document.getElementById('statSkippedCount').innerText = `${skippedCount}/${total} (${sPct}%)`;
         document.getElementById('statSkippedBar').style.width = `${sPct}%`;
+
+        const canReview = data.allow_review !== false && allowReviewAfterSubmit !== false && details.length > 0;
+        const reviewBtn = document.getElementById('reviewExamBtn');
+        if (reviewBtn) reviewBtn.style.display = canReview ? '' : 'none';
 
         lastSubmittedName = data.name || currentUser;
         resultModal.style.display = 'flex';
@@ -1730,9 +1769,12 @@
             return;
         }
 
-        const optLabel = sel && sel.selectedIndex >= 0
-            ? sel.options[sel.selectedIndex].text.replace(/\s*\((?:\d+\s*câu|Đề ngẫu nhiên)\)$/, '')
-            : '';
+        const picked = loadedQuizzes.find(q => q.id === quizId);
+        const optLabel = (picked && picked.title)
+            ? picked.title
+            : (sel && sel.selectedIndex >= 0
+                ? sel.options[sel.selectedIndex].text.replace(/\s*\([^)]+\)$/, '')
+                : '');
         if (titleEl) titleEl.textContent = optLabel ? `Bảng Vinh Danh · ${optLabel}` : 'Bảng Vinh Danh';
 
         refreshIcon.classList.add('fa-spin');
@@ -1743,6 +1785,11 @@
             const list = data.leaderboard || [];
             const totalQs = data.total_questions || 40;
 
+            if (data.leaderboard_hidden) {
+                podium.innerHTML = '<div style="color:var(--text-muted); font-size:0.95rem; padding:24px;">Quản trị viên đã tắt bảng xếp hạng cho bộ đề này</div>';
+                tbody.innerHTML = '<tr><td colspan="4" class="loading">Bảng xếp hạng đang ẩn cho bộ đề này</td></tr>';
+                return;
+            }
             if (list.length === 0) {
                 podium.innerHTML = '<div style="color:var(--text-muted); font-size:0.95rem; padding:24px;">Chưa có thí sinh nào hoàn thành bộ đề này</div>';
                 tbody.innerHTML = '<tr><td colspan="4" class="loading">Chưa có kết quả cho bộ đề này</td></tr>';
@@ -1888,6 +1935,7 @@
         timeLeftSeconds = state.timeLeftSeconds;
         startTimeISO = state.startTimeISO;
         examDurationMin = state.examDurationMin || 60;
+        allowReviewAfterSubmit = state.allowReviewAfterSubmit !== false;
         currentQuestions = state.currentQuestions;
         currentStreak = state.currentStreak || 0;
 
@@ -1950,42 +1998,122 @@
         }
     });
 
+    function _quizTheme(q) {
+        const s = ((q.subject || '') + ' ' + (q.title || '')).toLowerCase();
+        if (s.includes('sinh')) return { icon: 'fa-dna', grad: 'linear-gradient(135deg,#059669,#10b981)' };
+        if (s.includes('toán') || s.includes('toan')) return { icon: 'fa-square-root-variable', grad: 'linear-gradient(135deg,#4338ca,#6366f1)' };
+        if (s.includes('lý') || s.includes('vat ly')) return { icon: 'fa-atom', grad: 'linear-gradient(135deg,#0284c7,#38bdf8)' };
+        if (s.includes('hóa') || s.includes('hoa')) return { icon: 'fa-flask', grad: 'linear-gradient(135deg,#7c3aed,#a855f7)' };
+        if (s.includes('anh') || s.includes('english')) return { icon: 'fa-earth-americas', grad: 'linear-gradient(135deg,#2563eb,#0ea5e9)' };
+        if (s.includes('sử') || s.includes('su ')) return { icon: 'fa-landmark', grad: 'linear-gradient(135deg,#d97706,#f59e0b)' };
+        if (s.includes('tin') || s.includes('code')) return { icon: 'fa-microchip', grad: 'linear-gradient(135deg,#0f766e,#14b8a6)' };
+        if (s.includes('văn') || s.includes('van ')) return { icon: 'fa-feather-pointed', grad: 'linear-gradient(135deg,#be123c,#f43f5e)' };
+        return { icon: 'fa-book-open-reader', grad: 'linear-gradient(135deg,#4f46e5,#f97316)' };
+    }
+
+    function _syncLobbySelectionUI(selected) {
+        const heroTitle = document.getElementById('homeHeroTitle');
+        const heroSub = document.getElementById('homeHeroSubtitle');
+        const specCount = document.getElementById('specCount');
+        const specDur = document.getElementById('specDuration');
+        const specMode = document.getElementById('specMode');
+        const statusPill = document.getElementById('passStatusBadge');
+        document.querySelectorAll('#quizQuickCards .quiz-chip-card').forEach(btn => {
+            btn.classList.toggle('active', !!(selected && btn.getAttribute('data-qid') === selected.id));
+        });
+        if (selected) {
+            const isRandom = selected.mode === 'random';
+            const dur = selected.duration_minutes || 60;
+            const bank = selected.bank_count != null ? selected.bank_count : selected.question_count;
+            const drawTag = (!isRandom && selected.draw_count > 0 && bank > selected.question_count)
+                ? `${selected.question_count} câu (rút ngẫu nhiên từ ${bank} câu)`
+                : (isRandom ? (selected.question_count > 0 ? `${selected.question_count} câu ngẫu nhiên` : 'Đề ngẫu nhiên (AI sinh mới mỗi lượt)') : `${selected.question_count} câu hỏi trắc nghiệm`);
+            if (heroTitle) heroTitle.innerText = selected.title;
+            if (heroSub) heroSub.innerText = (selected.subject ? `Môn: ${selected.subject} · ` : '') + `${drawTag} · ${dur} phút`;
+            document.getElementById('quizSelectHint').innerHTML = `<i class="fa-solid fa-circle-check" style="color:var(--success);"></i> <b>${escapeHtml(selected.title)}</b> · ${escapeHtml(drawTag)} · ${dur} phút · Sẵn sàng làm bài`;
+            if (specCount) specCount.textContent = selected.question_count > 0 ? `${selected.question_count} câu` : 'Tự động';
+            if (specDur) specDur.textContent = `${dur} phút`;
+            if (specMode) specMode.textContent = isRandom ? 'AI Mới' : (selected.draw_count > 0 ? 'Rút Đề' : 'Chuẩn Azota');
+            if (statusPill) statusPill.textContent = selected.subject || 'Đã chọn đề';
+        } else {
+            if (heroTitle) heroTitle.innerHTML = 'Chinh Phục Mọi Kỳ Thi <span class="hero-title-accent">Trắc Nghiệm</span>';
+            if (heroSub) heroSub.innerText = 'Chọn bộ đề thi để bắt đầu làm bài, bấm giờ thông minh và xem bảng vinh danh theo từng môn';
+            document.getElementById('quizSelectHint').innerHTML = '<i class="fa-solid fa-circle-info"></i> Chọn bộ đề để xem đúng số câu và thời lượng trước khi bắt đầu.';
+            if (specCount) specCount.textContent = '--';
+            if (specDur) specDur.textContent = '60p';
+            if (specMode) specMode.textContent = 'Azota';
+            if (statusPill) statusPill.textContent = 'Sẵn sàng';
+        }
+    }
+
     // --- Chọn bộ đề ---
     async function loadQuizOptions() {
         const sel = document.getElementById('quizSelect');
+        const quickGrid = document.getElementById('quizQuickCards');
+        const quickCount = document.getElementById('quickQuizCountLabel');
         if (!sel) return;
         try {
             const res = await fetch('/quizzes');
             const data = await res.json();
             const quizzes = data.quizzes || [];
-            if (!quizzes.length) {
+            const sortedQuizzes = [...quizzes].sort((a, b) => {
+                const ta = Date.parse(a.created_at || '') || 0;
+                const tb = Date.parse(b.created_at || '') || 0;
+                return tb - ta;
+            });
+            const quickQuizzes = sortedQuizzes.slice(0, 4);
+            loadedQuizzes = sortedQuizzes;
+            if (quickCount) {
+                quickCount.textContent = sortedQuizzes.length > 4
+                    ? `4 / ${sortedQuizzes.length} mới nhất`
+                    : (sortedQuizzes.length ? `${sortedQuizzes.length} bộ đề` : 'Trống');
+            }
+            if (!sortedQuizzes.length) {
                 sel.innerHTML = '<option value="">Chưa có bộ đề nào - vào /admin để tạo</option>';
+                if (quickGrid) quickGrid.innerHTML = '<div style="grid-column:1/-1;color:var(--text-muted);font-size:0.86rem;padding:10px 0;">Chưa có bộ đề nào. Vào <code>/admin</code> để tải tài liệu tạo đề.</div>';
                 document.getElementById('quizSelectHint').innerHTML = '<i class="fa-solid fa-circle-info"></i> Chưa có bộ đề. Quản trị viên cần tạo đề trước khi mở phòng thi.';
                 return;
             }
-            sel.innerHTML = '<option value="">-- Chọn bộ đề --</option>' + quizzes.map((q) => {
-                const countTag = q.mode === 'random' ? 'Đề ngẫu nhiên' : (q.question_count + ' câu');
+            sel.innerHTML = '<option value="">-- Chọn bộ đề --</option>' + sortedQuizzes.map((q) => {
+                const dur = q.duration_minutes || 60;
+                const countTag = q.mode === 'random'
+                    ? (q.question_count > 0 ? `${q.question_count} câu ngẫu nhiên · ${dur}p` : `Đề ngẫu nhiên · ${dur}p`)
+                    : `${q.question_count} câu · ${dur}p`;
                 const label = (q.subject ? '[' + q.subject + '] ' : '') + q.title + ' (' + countTag + ')';
                 return '<option value="' + escapeHtml(q.id) + '">' + escapeHtml(label) + '</option>';
             }).join('');
-            sel.addEventListener('change', () => {
-                const selected = quizzes.find(q => q.id === sel.value);
-                const heroTitle = document.getElementById('homeHeroTitle');
-                const heroSub = document.getElementById('homeHeroSubtitle');
-                if (selected) {
-                    const isRandom = selected.mode === 'random';
-                    const countDesc = isRandom ? 'Đề ngẫu nhiên (AI sinh mới mỗi lượt)' : `${selected.question_count} câu hỏi trắc nghiệm`;
-                    if (heroTitle) heroTitle.innerText = selected.title;
-                    if (heroSub) heroSub.innerText = (selected.subject ? `Môn: ${selected.subject} · ` : '') + countDesc;
-                    document.getElementById('quizSelectHint').innerHTML = `<i class="fa-solid fa-circle-check" style="color:var(--success);"></i> <b>${escapeHtml(selected.title)}</b> · ${escapeHtml(isRandom ? 'Đề ngẫu nhiên' : (selected.question_count + ' câu hỏi'))} · Sẵn sàng làm bài`;
-                } else {
-                    if (heroTitle) heroTitle.innerText = 'Phòng Thi Trắc Nghiệm Trực Tuyến';
-                    if (heroSub) heroSub.innerText = 'Chọn bộ đề thi để bắt đầu làm bài và đánh giá năng lực';
-                    document.getElementById('quizSelectHint').innerHTML = '<i class="fa-solid fa-circle-info"></i> Chọn bộ đề để xem đúng số câu và thời lượng trước khi bắt đầu.';
-                }
-                loadLeaderboard();
-                document.getElementById('loginError').innerText = '';
-            });
+
+            if (quickGrid) {
+                quickGrid.innerHTML = quickQuizzes.map(q => {
+                    const th = _quizTheme(q);
+                    const dur = q.duration_minutes || 60;
+                    const cnt = q.mode === 'random' ? (q.question_count > 0 ? `${q.question_count} câu` : 'AI') : `${q.question_count} câu`;
+                    return `<button type="button" class="quiz-chip-card" data-qid="${escapeHtml(q.id)}">
+                        <div class="quiz-chip-icon" style="background:${th.grad};"><i class="fa-solid ${th.icon}" aria-hidden="true"></i></div>
+                        <div class="quiz-chip-body">
+                            <div class="quiz-chip-subj">${escapeHtml(q.subject || 'Tổng hợp')}</div>
+                            <div class="quiz-chip-title">${escapeHtml(q.title)}</div>
+                            <div class="quiz-chip-meta">${escapeHtml(cnt)} · ${dur}p</div>
+                        </div>
+                    </button>`;
+                }).join('');
+                quickGrid.onclick = (e) => {
+                    const card = e.target.closest('[data-qid]');
+                    if (!card) return;
+                    sel.value = card.getAttribute('data-qid');
+                    sel.dispatchEvent(new Event('change'));
+                };
+            }
+
+            if (!sel.dataset.boundChange) {
+                sel.dataset.boundChange = '1';
+                sel.addEventListener('change', () => {
+                    const selected = loadedQuizzes.find(q => q.id === sel.value);
+                    _syncLobbySelectionUI(selected);
+                    loadLeaderboard();
+                    document.getElementById('loginError').innerText = '';
+                });
+            }
         } catch (e) {
             sel.innerHTML = '<option value="">Không tải được danh sách bộ đề</option>';
             document.getElementById('quizSelectHint').innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Không tải được bộ đề. Kiểm tra kết nối rồi thử lại.';
@@ -2198,6 +2326,12 @@
         }
         const quizGroup = document.getElementById('quizSelectGroup');
         if (quizGroup) quizGroup.style.display = 'none';
+        const qh = document.getElementById('quickQuizHeader');
+        if (qh) qh.style.display = 'none';
+        const qc = document.getElementById('quizQuickCards');
+        if (qc) qc.style.display = 'none';
+        const ss = document.getElementById('selectedSpecStrip');
+        if (ss) ss.style.display = 'none';
     }
 
     // Bấm "Vào phòng thi" trong drawer -> thi ngay tại trang này (không chuyển trang)
@@ -2223,7 +2357,7 @@
         setExamVisible(false);
         loginCard.style.display = '';
         const heroTitle = document.getElementById('homeHeroTitle');
-        if (heroTitle) heroTitle.innerText = 'Phòng Thi Trắc Nghiệm Trực Tuyến';
+        if (heroTitle) heroTitle.innerHTML = 'Chinh Phục Mọi Kỳ Thi <span class="hero-title-accent">Trắc Nghiệm</span>';
         const nameLabel = document.querySelector('label[for="fullname"]');
         if (nameLabel) nameLabel.innerText = 'Họ và tên thí sinh:';
         const nameBox = document.getElementById('fullname');
@@ -2241,6 +2375,12 @@
         if (heroSub && heroSubtitleDefault !== null) heroSub.innerText = heroSubtitleDefault;
         const quizGroup = document.getElementById('quizSelectGroup');
         if (quizGroup) quizGroup.style.display = '';
+        const qh = document.getElementById('quickQuizHeader');
+        if (qh) qh.style.display = '';
+        const qc = document.getElementById('quizQuickCards');
+        if (qc) qc.style.display = '';
+        const ss = document.getElementById('selectedSpecStrip');
+        if (ss) ss.style.display = '';
         const startBtn = document.getElementById('startExamBtn');
         if (startBtn) {
             startBtn.disabled = false;

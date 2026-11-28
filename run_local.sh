@@ -24,7 +24,7 @@ UVICORN="uvicorn"
 
 if [ "$MODE" = "real" ]; then
   echo "Khởi chạy Azota Mini (chế độ .env thật) tại http://127.0.0.1:$PORT ..."
-  exec "$UVICORN" main:app --host 127.0.0.1 --port "$PORT" --reload --reload-exclude ".venv/*" --ws none
+  exec "$UVICORN" main:app --host 127.0.0.1 --port "$PORT" --ws none
 fi
 
 SUPA_PORT="${MOCK_SUPA_PORT:-54321}"

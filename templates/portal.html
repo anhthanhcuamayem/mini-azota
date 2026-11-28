@@ -8,43 +8,45 @@
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
 <!-- Font Awesome Icons -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="/style.css">
 <style>
     :root {
-        --p-bg: #f8fafc;
+        --p-bg: #f5f7ff;
         --p-card: #ffffff;
-        --p-soft: #f1f5f9;
-        --p-line: #e2e8f0;
+        --p-soft: #f1f5ff;
+        --p-line: #dbe4ff;
         --p-mut: #475569;
         --p-ink: #0f172a;
         --p-acc: #4f46e5;
-        --p-acc2: #6366f1;
-        --p-grad: linear-gradient(135deg, #4338ca 0%, #4f46e5 50%, #6366f1 100%);
-        --p-shadow: 0 4px 16px -1px rgba(15, 23, 42, 0.07), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
-        --p-ring: rgba(99, 102, 241, 0.3);
+        --p-acc2: #7c3aed;
+        --p-grad: linear-gradient(135deg, #4338ca 0%, #4f46e5 50%, #7c3aed 100%);
+        --p-shadow: 0 5px 0 #dbe4ff, 0 14px 30px -6px rgba(79, 70, 229, 0.12);
+        --p-ring: rgba(99, 102, 241, 0.32);
     }
     html[data-theme="dark"] {
-        --p-bg: #0b0f19;
-        --p-card: #131b2e;
-        --p-soft: #1e293b;
-        --p-line: #27354f;
-        --p-mut: #94a3b8;
+        --p-bg: #070b16;
+        --p-card: #11192e;
+        --p-soft: #1a2440;
+        --p-line: rgba(129, 140, 248, 0.24);
+        --p-mut: #cbd5e1;
         --p-ink: #f8fafc;
         --p-acc: #6366f1;
         --p-acc2: #818cf8;
-        --p-grad: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
-        --p-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
-        --p-ring: rgba(129, 140, 248, 0.35);
+        --p-grad: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        --p-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
+        --p-ring: rgba(129, 140, 248, 0.38);
     }
     * { box-sizing: border-box; }
-    html, body { background: var(--p-bg); }
+    html, body { background-color: var(--p-bg); }
     body {
-        margin: 0; padding: 0; display: block; min-height: 0; overflow-x: hidden;
+        margin: 0; padding: 0; display: block; min-height: 100vh; overflow-x: hidden;
         color: var(--p-ink); -webkit-text-size-adjust: 100%;
         font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        background-image: radial-gradient(rgba(99, 102, 241, 0.13) 1.25px, transparent 1.25px);
+        background-size: 24px 24px;
         line-height: 1.55;
     }
     .wrap { width: 100%; max-width: 1100px; margin: 0 auto; padding: 20px 18px 64px; }

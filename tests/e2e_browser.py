@@ -328,7 +328,8 @@ async def browser_flow(ctx):
               f"portalScrollW={frame_scroll_w}")
         # portal mở riêng (không nhúng trong drawer) và /admin cũng không tràn ngang trên điện thoại
         await send("Page.navigate", {"url": BASE + "/portal"})
-        await asyncio.sleep(2.5)
+        await wait_for("!!document.documentElement && document.readyState === 'complete'", tries=30)
+        await asyncio.sleep(1.0)
         stand_w = await ev("document.documentElement.scrollWidth")
         stand_in = await ev("window.innerWidth")
         check("portal đứng riêng không tràn ngang ở 390px",
@@ -477,6 +478,34 @@ async def browser_flow(ctx):
         await ev("(() => { const s = document.getElementById('quizSelect'); s.value = ''; s.dispatchEvent(new Event('change')); })()")
         ok = await wait_for("document.getElementById('leaderboardBody').innerText.indexOf('Chưa chọn bộ đề') > -1", tries=20)
         check("bỏ chọn bộ đề -> xóa bảng xếp hạng cũ", ok)
+
+        # ---------- 11. /admin mở modal Cài đặt bộ đề & chỉnh 10 câu / 15 phút ----------
+        await goto(BASE + "/admin")
+        ok = await wait_for("!!document.querySelector('[data-edit]')", tries=30)
+        check("/admin tải xong danh sách có nút Cài đặt", ok)
+        if ok:
+            target_qid = e2e_quizzes["E2E Đề Lịch Sử"]
+            await ev(f"document.querySelector('[data-edit=\"{target_qid}\"]').click()")
+            modal_open = await wait_for("document.getElementById('quizSettingsBackdrop').classList.contains('open')", tries=15)
+            check("/admin mở modal cài đặt bộ đề", modal_open)
+            await ev("(() => { const d = document.getElementById('editDrawCount'); d.value='10'; d.dispatchEvent(new Event('input')); const t = document.getElementById('editDuration'); t.value='15'; document.getElementById('saveEditBtn').click(); })()")
+            saved_ok = await wait_for(
+                "!document.getElementById('quizSettingsBackdrop').classList.contains('open') && document.getElementById('quizList').innerText.indexOf('10/40 câu') > -1 && document.getElementById('quizList').innerText.indexOf('15 phút') > -1",
+                tries=30,
+            )
+            list_txt = await ev("document.getElementById('quizList').innerText")
+            check("/admin lưu cấu hình 10/40 câu · 15 phút cập nhật UI ngay",
+                  saved_ok, str(list_txt)[:220])
+            # Kiểm tra trang chủ hiển thị đúng (10 câu · 15p) và thẻ Bento chọn nhanh hoạt động
+            await goto(BASE + "/")
+            home_ok = await wait_for("document.getElementById('quizSelect').innerText.indexOf('10 câu · 15p') > -1", tries=25)
+            check("trang chủ hiển thị đúng '10 câu · 15p' sau khi admin chỉnh", home_ok)
+            await ev(f"document.querySelector('#quizQuickCards [data-qid=\"{target_qid}\"]').click()")
+            spec_ok = await wait_for(
+                "document.getElementById('specCount').innerText === '10 câu' && document.getElementById('specDuration').innerText === '15 phút'",
+                tries=15,
+            )
+            check("chạm thẻ Bento chọn nhanh cập nhật đúng spec 10 câu · 15 phút", spec_ok)
 
         check("không có JS exception", not errors, errors)
         check("không có request lỗi >=400 (trừ 401 kiểm tra phiên /api/auth/me)", not bad, bad)

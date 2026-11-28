@@ -463,17 +463,131 @@ def build_prompt(source, needed, round_no, existing_questions=None, is_exam=Fals
     )
 
 
+def _parse_structured_mcqs(text):
+    """Tách nhanh câu hỏi trắc nghiệm chuẩn (Câu X: ... A. ... B. ... C. ... D. ...) từ văn bản."""
+    if not text:
+        return []
+    blocks = re.split(r"(?im)(?:^|\n)\s*(?:câu|question)\s+\d+[^:\n.]*[:.]\s*", text)
+    parsed, seen = [], set()
+    opt_pat = re.compile(
+        r"(?:^|\s)\*{0,2}A[.)]\s*(.+?)\s+\*{0,2}B[.)]\s*(.+?)\s+\*{0,2}C[.)]\s*(.+?)\s+\*{0,2}D[.)]\s*(.+?)"
+        r"(?=\n\s*(?:Phần|Chương|Bài|Trang|Đáp án|Câu|Question)\b|\Z)",
+        re.S,
+    )
+    for block in blocks[1:]:
+        m = opt_pat.search(block)
+        if not m:
+            continue
+        qtext = _clean_markdown_marks(re.sub(r"\s+", " ", block[:m.start()]).strip())
+        raw_opts = [re.sub(r"\s+", " ", m.group(i)).strip() for i in range(1, 5)]
+        marked_indices = [i for i, o in enumerate(raw_opts) if "**" in o]
+        opts = [_strip_option_prefix(o) for o in raw_opts]
+        if not qtext or any(not o for o in opts) or len(qtext) > 800 or any(len(o) > 400 for o in opts):
+            continue
+        key = qtext.lower()[:150]
+        if key in seen:
+            continue
+        seen.add(key)
+        marked_idx = marked_indices[0] if len(marked_indices) == 1 else None
+        parsed.append({"text": qtext, "options": opts, "marked_idx": marked_idx})
+    return parsed
+
+
+def _sample_even(items, target):
+    if len(items) <= target:
+        return list(items)
+    step = len(items) / target
+    indices = sorted(random.sample(range(len(items)), target)) if target <= 40 else [int(i * step) for i in range(target)]
+    return [items[i] for i in indices]
+
+
+def _solve_parsed_mcqs(mcqs):
+    """Dùng AI giải nhanh đáp án + giải thích cho danh sách câu hỏi đã tách sẵn."""
+    results = [None] * len(mcqs)
+    unsolved = []
+    for idx, item in enumerate(mcqs):
+        if item["marked_idx"] is not None:
+            results[idx] = {
+                "text": item["text"],
+                "imageUrl": "",
+                "options": item["options"],
+                "correctText": item["options"][item["marked_idx"]],
+                "explanation": "",
+            }
+        else:
+            unsolved.append((idx, item))
+
+    for start in range(0, len(unsolved), 20):
+        chunk = unsolved[start:start + 20]
+        lines = []
+        for idx, item in chunk:
+            opts_str = " | ".join(f"{'ABCD'[i]}: {opt}" for i, opt in enumerate(item["options"]))
+            lines.append(f"[{idx}] {item['text']} || {opts_str}")
+        prompt = (
+            "Bạn là giáo viên chuyên môn. Hãy chọn đáp án đúng (A/B/C/D) và viết giải thích ngắn (1 câu) "
+            "cho từng câu hỏi sau.\n"
+            "Trả về DUY NHẤT một mảng JSON dạng:\n"
+            "[{\"idx\": 0, \"answer\": \"A\", \"explanation\": \"Giải thích ngắn\"}]\n\n"
+            + "\n".join(lines)
+        )
+        content = ai_chat(prompt, temperature=0.1, max_tokens=4096)
+        arr = extract_json_array(content)
+        by_idx = {}
+        for row in arr:
+            if isinstance(row, dict) and "idx" in row:
+                try:
+                    by_idx[int(row["idx"])] = row
+                except (TypeError, ValueError):
+                    pass
+        if not by_idx:
+            return None
+        for idx, item in chunk:
+            row = by_idx.get(idx)
+            if not row:
+                continue
+            ans = str(row.get("answer") or "").strip().upper()
+            m = re.match(r"([A-D])", ans)
+            if not m:
+                continue
+            correct = item["options"][ord(m.group(1)) - ord("A")]
+            results[idx] = {
+                "text": item["text"],
+                "imageUrl": "",
+                "options": item["options"],
+                "correctText": correct,
+                "explanation": _clean_markdown_marks(row.get("explanation") or ""),
+            }
+    valid = [r for r in results if r is not None]
+    return valid if len(valid) >= max(1, int(len(mcqs) * 0.7)) else None
+
+
 def generate_questions(source_text, count=None):
     """Trích xuất đề có sẵn hoặc gọi AI sinh đủ `count` câu hợp lệ."""
-    source = _slice_source_for_prompt(source_text)
-    if not source:
+    raw_source = (source_text or "").strip()
+    if not raw_source:
         raise AIError("Tài liệu rỗng, không thể sinh đề.")
+
+    # Đường nhanh: file đã là đề trắc nghiệm chuẩn (như ngân hàng 100+ câu) -> tách local + chỉ nhờ AI giải đáp án
+    parsed_mcqs = _parse_structured_mcqs(raw_source)
+    if len(parsed_mcqs) >= 5:
+        target_n = count if (count and count > 0) else (
+            EXAM_QUESTION_COUNT if len(parsed_mcqs) > EXAM_QUESTION_COUNT else len(parsed_mcqs)
+        )
+        selected = _sample_even(parsed_mcqs, min(target_n, len(parsed_mcqs)))
+        try:
+            solved = _solve_parsed_mcqs(selected)
+            if solved:
+                return solved
+        except AIError:
+            pass
+
+    source = _slice_source_for_prompt(raw_source)
     is_exam = _looks_like_existing_exam(source)
     auto_extract = is_exam and (count is None or count <= 0)
     target = None if auto_extract else (count if (count and count > 0) else EXAM_QUESTION_COUNT)
     collected, seen = [], set()
     last_error = ""
-    max_rounds = 5 if auto_extract else 8
+    max_rounds = 2 if auto_extract else 8
     for attempt in range(1, max_rounds + 1):
         if target is not None:
             remaining = target - len(collected)
@@ -523,25 +637,48 @@ async def get_home():
     with open(os.path.join(TEMPLATES_DIR, "index.html"), "r", encoding="utf-8") as f:
         return f.read()
 
-def _public_quiz(quiz):
-    return {
+def _public_quiz(quiz, include_settings=False):
+    cfg = store.normalize_quiz_settings(quiz.get("settings"))
+    bank_count = len(quiz.get("questions") or [])
+    if quiz.get("mode") == "random":
+        q_count = cfg["draw_count"] if cfg["draw_count"] > 0 else 0
+    else:
+        q_count = min(cfg["draw_count"], bank_count) if cfg["draw_count"] > 0 else bank_count
+    out = {
         "id": quiz.get("id"),
         "title": quiz.get("title"),
         "subject": quiz.get("subject"),
         "mode": quiz.get("mode"),
-        "question_count": len(quiz.get("questions") or []),
+        "question_count": q_count,
+        "bank_count": bank_count,
+        "draw_count": cfg["draw_count"],
+        "duration_minutes": cfg["duration_minutes"],
+        "shuffle_questions": cfg["shuffle_questions"],
+        "shuffle_options": cfg["shuffle_options"],
+        "allow_review": cfg["allow_review"],
+        "show_leaderboard": cfg["show_leaderboard"],
+        "is_active": cfg["is_active"],
         "created_at": quiz.get("created_at"),
     }
+    if include_settings:
+        out["settings"] = cfg
+    return out
 
 
 @app.get("/quizzes")
 async def list_quiz_sets():
-    """Danh sách các bộ đề để học sinh chọn làm (không kèm đáp án)."""
+    """Danh sách các bộ đề đang mở để học sinh chọn làm (không kèm đáp án)."""
     try:
-        quizzes = store.list_quizzes()
+        quizzes = store.list_quizzes(columns="id,title,subject,mode,questions,created_at")
     except db.SupabaseError as e:
         return JSONResponse(status_code=503, content={"error": str(e)})
-    return {"quizzes": [_public_quiz(q) for q in quizzes]}
+    return {
+        "quizzes": [
+            _public_quiz(q)
+            for q in quizzes
+            if store.normalize_quiz_settings(q.get("settings"))["is_active"]
+        ]
+    }
 
 
 @app.get("/quizzes/{quiz_id}/questions")
@@ -549,6 +686,9 @@ async def quiz_questions(quiz_id: str):
     quiz = store.get_quiz(quiz_id)
     if not quiz:
         return JSONResponse(status_code=404, content={"error": "Không tìm thấy bộ đề."})
+    cfg = store.normalize_quiz_settings(quiz.get("settings"))
+    if not cfg["is_active"]:
+        return JSONResponse(status_code=403, content={"error": "Bộ đề này hiện đang tạm đóng."})
     if quiz.get("mode") == "random":
         return JSONResponse(status_code=503, content={"error": "Bộ đề này sinh ngẫu nhiên theo từng lượt thi."})
     questions = quiz.get("questions") or []
@@ -578,33 +718,48 @@ async def start_exam(request: Request):
         quiz = store.get_quiz(quiz_id)
         if not quiz:
             return JSONResponse(status_code=404, content={"error": "Bộ đề không tồn tại hoặc đã bị xóa."})
+        cfg = store.normalize_quiz_settings(quiz.get("settings"))
+        if not cfg["is_active"]:
+            return JSONResponse(status_code=403, content={"error": "Bộ đề này hiện đang tạm đóng bởi quản trị viên."})
         # The server owns the answer key and creates the exam order. Never trust
         # question content or correct answers supplied by the browser.
         if quiz.get("mode") == "random":
             limited = check_rate_limit(request, "ai")
             if limited:
                 return limited
+            req_count = cfg["draw_count"] if cfg["draw_count"] > 0 else None
             try:
-                questions = await asyncio.to_thread(generate_questions, quiz.get("source_text") or "")
+                questions = await asyncio.to_thread(generate_questions, quiz.get("source_text") or "", req_count)
             except AIError as e:
                 return JSONResponse(status_code=502, content={"error": str(e)})
         else:
-            questions = quiz.get("questions") or []
-            if not questions:
+            bank = quiz.get("questions") or []
+            if not bank:
                 return JSONResponse(status_code=503, content={"error": "Bộ đề chưa sẵn sàng (chưa có câu hỏi). Vào /admin để sinh đề."})
+            draw_n = min(cfg["draw_count"], len(bank)) if cfg["draw_count"] > 0 else len(bank)
+            if draw_n < len(bank):
+                indices = random.sample(range(len(bank)), draw_n)
+                if not cfg["shuffle_questions"]:
+                    indices.sort()
+                questions = [bank[i] for i in indices]
+            else:
+                questions = list(bank)
+                if cfg["shuffle_questions"]:
+                    random.shuffle(questions)
         # Tạo bản sao để không làm thay đổi kho bộ đề khi xáo trộn
         questions = [{**q, "options": list(q.get("options", []))} for q in questions]
-        random.shuffle(questions)
-        for question in questions:
-            random.shuffle(question["options"])
-        cleanup_old_sessions()
+        if cfg["shuffle_options"]:
+            for question in questions:
+                random.shuffle(question["options"])
+        asyncio.create_task(asyncio.to_thread(cleanup_old_sessions))
         session_id = str(uuid.uuid4())
         start_time = get_current_utc()
         save_session(session_id, name, start_time, questions, quiz_id=quiz_id)
         return {
             "session_id": session_id,
             "start_time": start_time.isoformat(),
-            "duration_minutes": EXAM_DURATION_MINUTES,
+            "duration_minutes": cfg["duration_minutes"],
+            "allow_review": cfg["allow_review"],
             "title": quiz.get("title"),
             "subject": quiz.get("subject"),
             "questions": [
@@ -635,17 +790,20 @@ async def handle_submit(request: Request):
         # Tính điểm dựa trên thứ tự đã xáo trộn
         score = sum(1 for i, q in enumerate(shuffled_questions)
                     if q.get("correctText") and user_answers[i] == q.get("correctText"))
+        skipped_count = sum(1 for a in user_answers if not a)
+        wrong_count = max(0, total - score - skipped_count)
+        quiz = store.get_quiz(session["quiz_id"]) if session.get("quiz_id") else None
+        cfg = store.normalize_quiz_settings(quiz.get("settings") if quiz else None)
+        duration_limit = cfg["duration_minutes"]
         start_time = datetime.fromisoformat(session["start_time"])
         now = get_current_utc()
         duration_sec = int((now - start_time).total_seconds())
-        if duration_sec < 0 or duration_sec > EXAM_DURATION_MINUTES * 60 + 30:
+        if duration_sec < 0 or duration_sec > duration_limit * 60 + 30:
             delete_session(session_id)
             return JSONResponse(status_code=400, content={"error": "Đã hết thời gian làm bài."})
         duration_fmt = format_duration(duration_sec)
         score_display = f"{score}/{total}"
-        quiz_title = ""
-        if session.get("quiz_id"):
-            quiz_title = (store.get_quiz(session["quiz_id"]) or {}).get("title") or ""
+        quiz_title = (quiz or {}).get("title") or ""
         save_submission({
             "id": uuid.uuid4().hex[:12],
             "source": "anonymous",
@@ -662,12 +820,17 @@ async def handle_submit(request: Request):
             "answers": user_answers,
         })
         delete_session(session_id)
+        allow_review = cfg["allow_review"]
         return {
             "score": score_display,
             "score_num": score,
             "message": "success",
             "name": session["name"],
             "total_questions": total,
+            "correct_count": score,
+            "wrong_count": wrong_count,
+            "skipped_count": skipped_count,
+            "allow_review": allow_review,
             "duration_formatted": duration_fmt,
             "duration_sec": duration_sec,
             "details": [
@@ -682,7 +845,7 @@ async def handle_submit(request: Request):
                     "isCorrect": (user_answers[i] == shuffled_questions[i].get("correctText", "")) if shuffled_questions[i].get("correctText", "") else False
                 }
                 for i in range(total)
-            ]
+            ] if allow_review else [],
         }
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})
@@ -724,7 +887,7 @@ async def admin_status():
         "ai_model": AI_MODEL,
         "admin_protected": bool(ADMIN_KEY),
         "quizzes": [{
-            **_public_quiz(q),
+            **_public_quiz(q, include_settings=True),
             "filename": q.get("filename"),
             "source_chars": len(q.get("source_text") or ""),
             "updated_at": q.get("updated_at"),
@@ -732,11 +895,26 @@ async def admin_status():
     }
 
 
+def _parse_int_opt(val, label, lo, hi):
+    if val is None or val == "":
+        return None, None
+    try:
+        n = int(val)
+    except (TypeError, ValueError):
+        return None, f"{label} phải là số nguyên."
+    if n < lo or n > hi:
+        return None, f"{label} phải từ {lo} đến {hi}."
+    return n, None
+
+
 @app.post("/admin/upload")
 async def admin_upload(request: Request, file: UploadFile = File(...),
                        title: str = Form(""), subject: str = Form(""),
-                       mode: str = Form("random"), question_count: int = Form(0),
-                       admin_key: str = Form("")):
+                       mode: str = Form("shared"), question_count: int = Form(0),
+                       draw_count: int = Form(0), duration_minutes: int = Form(60),
+                       shuffle_questions: bool = Form(True), shuffle_options: bool = Form(True),
+                       allow_review: bool = Form(True), show_leaderboard: bool = Form(True),
+                       is_active: bool = Form(True), admin_key: str = Form("")):
     if not admin_authorized(request, admin_key):
         return JSONResponse(status_code=403, content={"error": "Sai admin key."})
     limited = check_rate_limit(request, "ai")
@@ -744,8 +922,12 @@ async def admin_upload(request: Request, file: UploadFile = File(...),
         return limited
     if mode not in ("shared", "random"):
         return JSONResponse(status_code=400, content={"error": "Mode không hợp lệ (chọn shared hoặc random)."})
-    if question_count < 0 or question_count > 100:
-        return JSONResponse(status_code=400, content={"error": "Số câu hỏi phải từ 0 (tự động) đến 100."})
+    if question_count < 0 or question_count > 200:
+        return JSONResponse(status_code=400, content={"error": "Số câu hỏi ngân hàng phải từ 0 (tự động) đến 200."})
+    if draw_count < 0 or draw_count > 200:
+        return JSONResponse(status_code=400, content={"error": "Số câu mỗi lượt thi phải từ 0 (tất cả) đến 200."})
+    if duration_minutes < 1 or duration_minutes > 300:
+        return JSONResponse(status_code=400, content={"error": "Thời gian làm bài phải từ 1 đến 300 phút."})
     data = await file.read()
     if not data:
         return JSONResponse(status_code=400, content={"error": "File rỗng."})
@@ -758,6 +940,15 @@ async def admin_upload(request: Request, file: UploadFile = File(...),
     if len(text.strip()) < MIN_SOURCE_CHARS:
         return JSONResponse(status_code=400, content={"error": "Không trích được nội dung đủ dài từ tài liệu (cần ít nhất 200 ký tự)."})
 
+    settings = store.normalize_quiz_settings({
+        "draw_count": draw_count,
+        "duration_minutes": duration_minutes,
+        "shuffle_questions": shuffle_questions,
+        "shuffle_options": shuffle_options,
+        "allow_review": allow_review,
+        "show_leaderboard": show_leaderboard,
+        "is_active": is_active,
+    })
     quiz_title = (title or "").strip() or os.path.splitext(file.filename or "Bộ đề")[0]
     questions = []
     if mode == "shared":
@@ -766,10 +957,10 @@ async def admin_upload(request: Request, file: UploadFile = File(...),
             questions = await asyncio.to_thread(generate_questions, text, req_count)
         except AIError as e:
             # vẫn lưu tài liệu để sinh lại sau
-            quiz, _ = store.create_quiz(quiz_title, subject, mode, [], text, file.filename)
+            quiz, _ = store.create_quiz(quiz_title, subject, mode, [], text, file.filename, settings=settings)
             return JSONResponse(status_code=502, content={"error": str(e),
                                 "quiz_id": (quiz or {}).get("id")})
-    quiz, error = store.create_quiz(quiz_title, subject, mode, questions, text, file.filename)
+    quiz, error = store.create_quiz(quiz_title, subject, mode, questions, text, file.filename, settings=settings)
     if error:
         return JSONResponse(status_code=400, content={"error": error})
     return {
@@ -780,6 +971,9 @@ async def admin_upload(request: Request, file: UploadFile = File(...),
         "mode": mode,
         "filename": file.filename,
         "questions": len(questions),
+        "bank_count": len(questions),
+        "question_count": _public_quiz(quiz)["question_count"],
+        "settings": quiz["settings"],
         "source_chars": len(text),
     }
 
@@ -792,8 +986,8 @@ async def admin_generate(request: Request, quiz_id: str = Form(""),
     limited = check_rate_limit(request, "ai")
     if limited:
         return limited
-    if question_count < 0 or question_count > 100:
-        return JSONResponse(status_code=400, content={"error": "Số câu hỏi phải từ 0 (tự động) đến 100."})
+    if question_count < 0 or question_count > 200:
+        return JSONResponse(status_code=400, content={"error": "Số câu hỏi phải từ 0 (tự động) đến 200."})
     quiz = store.get_quiz(quiz_id.strip())
     if not quiz:
         return JSONResponse(status_code=404, content={"error": "Không tìm thấy bộ đề."})
@@ -805,26 +999,78 @@ async def admin_generate(request: Request, quiz_id: str = Form(""),
         questions = await asyncio.to_thread(generate_questions, source_text, req_count)
     except AIError as e:
         return JSONResponse(status_code=502, content={"error": str(e)})
-    quiz, error = store.update_quiz(quiz["id"], questions=questions)
+    quiz, error = store.update_quiz(quiz["id"], mode="shared", questions=questions)
     if error:
         return JSONResponse(status_code=400, content={"error": error})
-    return {"message": "success", "quiz_id": quiz["id"], "questions": len(questions)}
+    pub = _public_quiz(quiz, include_settings=True)
+    return {
+        "message": "success",
+        "quiz_id": quiz["id"],
+        "questions": len(questions),
+        "bank_count": len(questions),
+        "quiz": pub,
+    }
 
 
 @app.patch("/admin/quizzes/{quiz_id}")
-async def admin_update_quiz(request: Request, quiz_id: str, title: str = Form(""),
-                            subject: str = Form(""), admin_key: str = Form("")):
-    if not admin_authorized(request, admin_key):
+async def admin_update_quiz(request: Request, quiz_id: str, admin_key: str = ""):
+    ctype = (request.headers.get("content-type") or "").lower()
+    if "application/json" in ctype:
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse(status_code=400, content={"error": "JSON không hợp lệ."})
+        if not isinstance(payload, dict):
+            return JSONResponse(status_code=400, content={"error": "Dữ liệu không hợp lệ."})
+    else:
+        form = await request.form()
+        payload = dict(form)
+
+    provided_key = admin_key or str(payload.get("admin_key") or "")
+    if not admin_authorized(request, provided_key):
         return JSONResponse(status_code=403, content={"error": "Sai admin key."})
+
     fields = {}
-    if title.strip():
-        fields["title"] = title.strip()
-    if subject.strip():
-        fields["subject"] = subject.strip()
+    if "title" in payload:
+        t = str(payload.get("title") or "").strip()
+        if t:
+            fields["title"] = t
+        elif "application/json" in ctype:
+            return JSONResponse(status_code=400, content={"error": "Tên bộ đề không được rỗng."})
+    if "subject" in payload:
+        subj = str(payload.get("subject") or "").strip()
+        if subj or "application/json" in ctype or "draw_count" in payload or "duration_minutes" in payload:
+            fields["subject"] = subj
+    if "mode" in payload and str(payload.get("mode") or "").strip():
+        m = str(payload["mode"]).strip()
+        if m not in ("shared", "random"):
+            return JSONResponse(status_code=400, content={"error": "Chế độ đề phải là shared hoặc random."})
+        fields["mode"] = m
+
+    settings_src = dict(payload.get("settings")) if isinstance(payload.get("settings"), dict) else {}
+    for k in ("draw_count", "duration_minutes", "shuffle_questions", "shuffle_options",
+              "allow_review", "show_leaderboard", "is_active"):
+        if k in payload:
+            settings_src[k] = payload[k]
+
+    if settings_src:
+        if "draw_count" in settings_src:
+            n, err = _parse_int_opt(settings_src["draw_count"], "Số câu mỗi lượt thi", 0, 200)
+            if err:
+                return JSONResponse(status_code=400, content={"error": err})
+            settings_src["draw_count"] = n if n is not None else 0
+        if "duration_minutes" in settings_src:
+            n, err = _parse_int_opt(settings_src["duration_minutes"], "Thời gian làm bài", 1, 300)
+            if err:
+                return JSONResponse(status_code=400, content={"error": err})
+            settings_src["duration_minutes"] = n if n is not None else 60
+        fields["settings"] = settings_src
+
     quiz, error = store.update_quiz(quiz_id, **fields)
     if error:
-        return JSONResponse(status_code=404, content={"error": error})
-    return {"message": "success", "quiz": _public_quiz(quiz)}
+        status = 404 if "Không tìm thấy" in error else 400
+        return JSONResponse(status_code=status, content={"error": error})
+    return {"message": "success", "quiz": _public_quiz(quiz, include_settings=True)}
 
 
 @app.delete("/admin/quizzes/{quiz_id}")
@@ -843,10 +1089,21 @@ async def get_leaderboard(quiz_id: str = "", subject: str = ""):
     subject = (subject or "").strip()
     try:
         submissions = store.attempts_of_quiz(quiz_id) if quiz_id else store.anonymous_attempts()
-        quizzes_map = {q["id"]: q for q in store.list_quizzes()}
+        quizzes_map = {q["id"]: q for q in store.list_quizzes(columns="id,title,subject,mode,questions,created_at")}
     except db.SupabaseError:
         submissions = []
         quizzes_map = {}
+
+    if quiz_id and quiz_id in quizzes_map:
+        q_cfg = store.normalize_quiz_settings(quizzes_map[quiz_id].get("settings"))
+        if not q_cfg["show_leaderboard"]:
+            return {
+                "leaderboard": [],
+                "total_questions": _public_quiz(quizzes_map[quiz_id])["question_count"] or EXAM_QUESTION_COUNT,
+                "quiz_id": quiz_id,
+                "subject": subject or None,
+                "leaderboard_hidden": True,
+            }
 
     subject_lower = subject.lower()
     best = {}
@@ -857,6 +1114,8 @@ async def get_leaderboard(quiz_id: str = "", subject: str = ""):
             continue
         sub_qid = sub.get("quiz_id") or ""
         quiz_info = quizzes_map.get(sub_qid) or {}
+        if quiz_info and not store.normalize_quiz_settings(quiz_info.get("settings"))["show_leaderboard"]:
+            continue
         sub_subject = (quiz_info.get("subject") or "").strip()
         if subject_lower and sub_subject.lower() != subject_lower:
             continue

@@ -137,6 +137,25 @@ try:
 finally:
     main.ai_chat = orig
 
+# parse ngân hàng nhiều câu (>5 câu) + giải nhanh bằng idx
+bank_text = "\n".join(
+    f"Câu {i}: Câu hỏi số {i} là gì?\nA. Đáp án A{i}  B. Đáp án B{i}  C. Đáp án C{i}  D. Đáp án D{i}"
+    for i in range(1, 13)
+)
+parsed_bank = main._parse_structured_mcqs(bank_text)
+main.ai_chat = lambda prompt, **kw: json.dumps([
+    {"idx": i, "answer": "ABCD"[i % 4], "explanation": f"Giải thích {i}"}
+    for i in range(6)
+], ensure_ascii=False)
+try:
+    solved_bank = main.generate_questions(bank_text, count=6)
+    check("unit: tách nhanh ngân hàng câu hỏi & AI giải theo idx",
+          len(parsed_bank) == 12 and len(solved_bank) == 6
+          and solved_bank[0]["explanation"] == "Giải thích 0",
+          f"parsed={len(parsed_bank)} solved={len(solved_bank)}")
+finally:
+    main.ai_chat = orig
+
 # rate limit + admin_authorized unit
 from starlette.requests import Request  # noqa: E402
 fake_req = Request({"type": "http", "headers": [(b"x-admin-key", b"secret123")], "client": ("10.0.0.99", 1234)})
@@ -232,6 +251,82 @@ if QUIZ_ID:
               f"expected {expected} | {r.text[:150]}")
         r = requests.post(B + "/submit", json={"session_id": sid, "answers": ["a"]})
         check("session đã xóa -> 400", r.status_code == 400, r.text[:120])
+
+    # ---------- 3b. Tùy chỉnh bộ đề sau khi upload (rút câu từ kho, thời gian, ẩn đáp án/BXH, tạm đóng) ----------
+    r_cfg = requests.patch(
+        B + f"/admin/quizzes/{QUIZ_ID}",
+        json={
+            "draw_count": 10,
+            "duration_minutes": 15,
+            "shuffle_questions": False,
+            "shuffle_options": False,
+            "allow_review": False,
+            "show_leaderboard": False,
+        },
+    )
+    check(
+        "PATCH /admin/quizzes/{id} cấu hình 10 câu/lượt + 15 phút + tắt review/BXH",
+        r_cfg.status_code == 200
+        and r_cfg.json()["quiz"]["question_count"] == 10
+        and r_cfg.json()["quiz"]["bank_count"] == 40
+        and r_cfg.json()["quiz"]["duration_minutes"] == 15
+        and r_cfg.json()["quiz"]["allow_review"] is False,
+        r_cfg.text[:220],
+    )
+    r_q10 = requests.get(B + "/quizzes")
+    item_q = next((q for q in r_q10.json().get("quizzes", []) if q["id"] == QUIZ_ID), None)
+    check(
+        "/quizzes phản ánh question_count=10, bank_count=40, duration=15",
+        bool(item_q and item_q["question_count"] == 10 and item_q["bank_count"] == 40 and item_q["duration_minutes"] == 15),
+        str(item_q)[:180],
+    )
+    r_st10 = requests.post(B + "/start", json={"name": "Custom Config Tester", "quiz_id": QUIZ_ID}, timeout=60)
+    d10 = r_st10.json()
+    sid10 = d10.get("session_id")
+    # Kiểm tra bảo toàn thứ tự tương đối + options gốc khi tắt shuffle
+    orig_bank = requests.get(B + f"/quizzes/{QUIZ_ID}/questions").json()
+    orig_by_text = {q["text"]: q["options"] for q in orig_bank}
+    orig_idx = {q["text"]: idx for idx, q in enumerate(orig_bank)}
+    got_texts = [q["text"] for q in d10.get("questions", [])]
+    got_indices = [orig_idx[t] for t in got_texts if t in orig_idx]
+    opts_preserved = all(q["options"] == orig_by_text.get(q["text"]) for q in d10.get("questions", []))
+    check(
+        "/start rút đúng 10/40 câu, duration=15, giữ thứ tự khi tắt đảo",
+        r_st10.status_code == 200 and len(got_texts) == 10
+        and d10.get("duration_minutes") == 15 and d10.get("allow_review") is False
+        and got_indices == sorted(got_indices) and opts_preserved,
+        f"len={len(got_texts)} dur={d10.get('duration_minutes')} opts_ok={opts_preserved}",
+    )
+    if sid10:
+        ans10 = [q.get("options", [""])[0] for q in d10["questions"]]
+        r_sub10 = requests.post(B + "/submit", json={"session_id": sid10, "answers": ans10})
+        sub10 = r_sub10.json()
+        check(
+            "/submit khi allow_review=False -> chấm /10 và không trả đáp án chi tiết",
+            r_sub10.status_code == 200 and sub10.get("score", "").endswith("/10")
+            and sub10.get("allow_review") is False and sub10.get("details") == [],
+            str(sub10)[:180],
+        )
+    r_lb_hide = requests.get(B + f"/leaderboard?quiz_id={QUIZ_ID}").json()
+    check(
+        "/leaderboard ẩn khi show_leaderboard=False",
+        r_lb_hide.get("leaderboard") == [] and r_lb_hide.get("leaderboard_hidden") is True,
+        str(r_lb_hide)[:160],
+    )
+    requests.patch(B + f"/admin/quizzes/{QUIZ_ID}", json={"is_active": False})
+    r_closed_list = requests.get(B + "/quizzes").json().get("quizzes", [])
+    r_closed_start = requests.post(B + "/start", json={"name": "Blocked User", "quiz_id": QUIZ_ID})
+    check(
+        "is_active=False ẩn khỏi /quizzes và /start trả 403",
+        all(q["id"] != QUIZ_ID for q in r_closed_list) and r_closed_start.status_code == 403,
+        f"start_status={r_closed_start.status_code}",
+    )
+    # Khôi phục mặc định để không ảnh hưởng các check về sau nếu dùng lại QUIZ_ID
+    requests.patch(
+        B + f"/admin/quizzes/{QUIZ_ID}",
+        json={"draw_count": 0, "duration_minutes": 60, "shuffle_questions": True,
+              "shuffle_options": True, "allow_review": True, "show_leaderboard": True, "is_active": True},
+    )
 else:
     check("có bộ đề để test phòng thi ẩn danh", False, "upload không tạo được bộ đề")
 
